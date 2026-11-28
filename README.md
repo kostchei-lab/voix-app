@@ -48,12 +48,28 @@ Les notes de projet et les recherches sont ailleurs, dans un dépôt privé.
   toute la séance (pas d'ouverture par réplique), mots allumés au fil de la voix, souffleur à l'écran après 3 s de blanc
   (première lettre, moitié du mot, mot), mots sautés et approchés signalés sans bloquer, bilan et rapport technique sans
   le texte. Le texte reste dans la mémoire de la page ; lecture des PDF par pdf.js 4.10.38 (licence Apache 2.0, `repetition/lib/`).
+  **Version 0.2 (28 novembre 2026)**, éprouvée sur 13 vraies pièces du domaine public (corpus DraCor) mises en texte, Word et PDF
+  de huit façons, et sur 15 000 répliques dictées avec des erreurs de dictée simulées :
+  - formats reconnus en plus : « NOM (didascalie) : texte », « NOM<tabulation>texte » (colonnes de Word), nom en colonne dans
+    un PDF, liste des personnages (« Personnages », « Distribution ») jamais dite, personnages numérotés (« FEMME 1 »),
+    « 1ER GARDE », « M. PERRIN », « Mme Aubry », « A » et « B », monologue (un seul personnage) ;
+  - Word et PDF : l'italique devient didascalie (ligne entière, ou passage de deux mots ou plus ; un mot seul en italique reste
+    dit) ; en-têtes et pieds de page répétés retirés ; mots coupés en fin de ligne recollés ; texte en UTF-16 ;
+  - suivi de la voix par alignement global (au lieu de règles mot à mot) : homophones (« se » pour « ce »), nom coupé en deux par
+    la dictée (« jus tice »), chiffres et « 2e » du texte, « M. » dit « monsieur », « t’es » dit « tu es », « euh » ignorés,
+    petit mot oublié avant le dernier mot. Répliques reconnues finies, dictée bruitée : 98,0 % (contre 92,3 %) ; mots marqués
+    sautés à tort : 0,29 par réplique (contre 1,14) ;
+  - séance : une poésie récitée d'un trait n'est plus perdue d'un morceau à l'autre ; réplique muette (« … ») ; le souffleur vient
+    même si l'iPhone coupe l'écoute pendant un blanc ; plus de faux doublon (« Là » puis « Laissez-moi ») ; pdf.js sur les iOS
+    d'avant 17.4.
 - **`souffleur-test/`** : page de test de la reconnaissance vocale sur iPhone (v5.1 : appli fermée entre deux essais ;
   M sur huit échanges, page rechargée, lecteur ordinaire puis lecteur de la page, micro de la page seul sans la
   reconnaissance d'Apple, écouteurs, mode avion pour savoir si la reconnaissance se fait sur l'iPhone).
 
 Tests : `npm test` (dont les mesures de Souffleur), `node tests/e2e-poesies.cjs . <captures>`,
 `node tests/e2e-souffleur-test.cjs . <captures>` (page de test v5.1), `node tests/e2e-repetition.cjs . <captures>` (Répétition, scène inventée seulement),
+`node tests/e2e-repetition-textes.cjs . <captures>` (Répétition 0.2 : formats de textes, dictée imparfaite, Word, PDF, séances ; textes inventés seulement),
+mesure sur de vraies pièces : voir `tests/corpus/README.md`,
 `python3 tests/make-test-replique.py <replique.wav>` puis `node tests/e2e-souffleur-jeu.cjs . <replique.wav> <captures>`.
 
 ## Technique

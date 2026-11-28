@@ -209,20 +209,23 @@ const T = Object.assign({ stall: 3000, step: 2000, end: 1200, deaf: 20000, readB
 function norm(w) {
   return w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/[^a-z0-9]/g, '');
 }
-// Clé « à l'oreille » : deux mots qui se prononcent pareil ont la même clé (reverrai / reverrez, marche / marches).
+// Clé « à l'oreille » : deux mots qui se prononcent pareil ont la même clé (reverrai / reverrez, marche / marches, ce / se).
 function sound(w) {
   let s = w.toLowerCase().replace(/[éèêë]/g, '1').replace(/ç/g, 's').normalize('NFD').replace(/[̀-ͯ]/g, '')
     .replace(/œ/g, 'e').replace(/æ/g, 'e').replace(/[^a-z0-9]/g, '');
+  if (s === 'c') return 's'; // c’ / s’
+  // les consonnes d'abord (« ce » comme « se », « ge » comme « je »), puis les fins muettes
+  s = s.replace(/ph/g, 'f').replace(/qu/g, 'k').replace(/c(?=[ei1y])/g, 's').replace(/g(?=[ei1y])/g, 'j').replace(/c/g, 'k');
   if (s.length <= 3 && /es$/.test(s)) s = s.slice(0, -2) + '1';
   s = s.replace(/(aient|ais|ait|est|ai|ez|er|et)$/, '1');
   s = s.replace(/(es|e|s|x|t|d|p)$/, '');
-  s = s.replace(/eau|au/g, 'o').replace(/ph/g, 'f').replace(/qu/g, 'k').replace(/c(?=[ei1y])/g, 's').replace(/c/g, 'k')
-    .replace(/h/g, '').replace(/y/g, 'i').replace(/(.)\1+/g, '$1');
+  s = s.replace(/eau|au/g, 'o').replace(/h/g, '').replace(/y/g, 'i').replace(/(.)\1+/g, '$1');
   return s;
 }
 function displayWords(text) {
   const out = [];
-  for (const t of text.split(/(?<=[’'\-])|\s+/).filter(Boolean)) {
+  // coupure après une apostrophe ou un trait d'union (sans « lookbehind », pour les iPhone d'avant iOS 16.4)
+  for (const t of text.replace(/([’'\-])(?=\S)/g, '$1\u0001').split(/\u0001|\s+/).filter(Boolean)) {
     if (!norm(t) && out.length) out[out.length - 1] += ' ' + t;
     else if (!norm(t)) out.push(t);
     else if (out.length && !norm(out[out.length - 1])) out[out.length - 1] += ' ' + t;
@@ -231,9 +234,26 @@ function displayWords(text) {
   return out;
 }
 function tokens(text) { return text.replace(/[’']/g, '’ ').replace(/-/g, ' ').split(/\s+/).filter((t) => norm(t)); }
-function word(t) { return { raw: t, n: norm(t), s: sound(t) }; }
+// Abréviations du texte, dites en entier ; élisions familières (« t’es » dit « tu es », « j’suis » dit « je suis »).
+const ABBR = { m: 'monsieur', mm: 'messieurs', mme: 'madame', mmes: 'mesdames', mlle: 'mademoiselle', mlles: 'mesdemoiselles', dr: 'docteur', st: 'saint', ste: 'sainte' };
+const GLUE = { msieur: 'monsieur', ptit: 'petit', ptite: 'petite', ptits: 'petits', ptites: 'petites', mamzelle: 'mademoiselle' };
+const FILLERS = new Set(['euh', 'heu', 'hum', 'hmm', 'bah', 'ben', 'mmh']);
+function word(t) {
+  const w = { raw: t, n: norm(t), s: sound(t) };
+  const alt = [];
+  if (ABBR[w.n] && (/\.$/.test(t) || /^(Mme|Mmes|Mlle|Mlles)$/.test(t))) alt.push(ABBR[w.n]);
+  if (/^[cdjlmnst]’$/i.test(t)) alt.push(w.n + 'e');
+  if (/^t’$/i.test(t)) alt.push('tu');
+  if (alt.length) w.alt = alt;
+  if (FILLERS.has(w.n)) w.f = true;
+  const num = /^(\d{1,6})(er|re|e|ème|eme|nd|nde)?$/i.exec(t.replace(/[.,;:!?…«»"“”()]+/g, ''));
+  if (num) w.num = tokens(num[2] ? ordinal(Number(num[1]), num[2]) : frNumber(Number(num[1]))).map(norm);
+  return w;
+}
 function key(t) { return tokens(t).map(norm).join(' '); }
-// Nombres écrits en chiffres par la reconnaissance : « 112 » → « cent douze ».
+// a commence par b, mot entier (« là » ne commence pas « laissez »)
+function startsWords(a, b) { return a === b || a.startsWith(b + ' '); }
+// Nombres écrits en chiffres : « 112 » → « cent douze », « 1 000 » → « mille », « 2e » → « deuxième ».
 const UNITS = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix', 'onze', 'douze', 'treize', 'quatorze', 'quinze', 'seize', 'dix-sept', 'dix-huit', 'dix-neuf'];
 function below100(n) {
   if (n < 20) return UNITS[n];
@@ -251,98 +271,234 @@ function below1000(n) {
 function frNumber(n) {
   if (n < 1000) return below1000(n);
   const th = Math.floor(n / 1000), r = n % 1000;
-  return (th === 1 ? 'mille' : below1000(th) + ' mille') + (r ? ' ' + below1000(r) : '');
+  return (th === 1 ? 'mille' : below1000(th).replace(/cents$/, 'cent') + ' mille') + (r ? ' ' + below1000(r) : '');
 }
-function spellNumbers(text) { return text.replace(/\d+/g, (m) => (m.length <= 6 ? ' ' + frNumber(Number(m)) + ' ' : m)); }
+function ordinal(n, suf) {
+  if (n === 1) return /^re$/i.test(suf) ? 'première' : 'premier';
+  if (n === 2 && /^nde?$/i.test(suf)) return /e$/i.test(suf) ? 'seconde' : 'second';
+  return frNumber(n).replace(/s$/, '').replace(/e$/, '').replace(/cinq$/, 'cinqu').replace(/neuf$/, 'neuv') + 'ième';
+}
+function spellNumbers(text) {
+  return text.replace(/(\d)[   ](?=\d{3}(?!\d))/g, '$1')
+    .replace(/\b(\d{1,6})(er|re|e|ème|eme|nde|nd)\b/gi, (m, d, s) => ' ' + ordinal(Number(d), s) + ' ')
+    .replace(/\d+/g, (m) => (m.length <= 6 ? ' ' + frNumber(Number(m)) + ' ' : m));
+}
 function lev(a, b) {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
-    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  let prev = new Array(b.length + 1), cur = new Array(b.length + 1);
+  for (let j = 0; j <= b.length; j++) prev[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    [prev, cur] = [cur, prev];
   }
-  return d[a.length][b.length];
+  return prev[b.length];
 }
-// 1 : même mot ou même son ; 2 : mot approché (une lettre d'écart) ; 0 : différent.
+// 1 : même mot ou même son ; 2 : mot approché (une lettre d'écart) ; 3 : mot proche (peu de lettres ou de sons d'écart) ; 0 : différent.
 function same(a, b) {
   if (!a || !b) return 0;
   if (a.n === b.n || (a.s && a.s === b.s)) return 1;
-  return a.n.length >= 4 && b.n.length >= 4 && lev(a.n, b.n) <= 1 ? 2 : 0;
+  if ((a.alt && a.alt.includes(b.n)) || (b.alt && b.alt.includes(a.n))) return 1;
+  const la = a.n.length, lb = b.n.length;
+  if (la < 4 || lb < 4) return 0;
+  const d = lev(a.n, b.n);
+  if (d <= 1) return 2;
+  return d <= Math.floor(Math.max(la, lb) * 0.34) || lev(a.s, b.s) <= 1 ? 3 : 0;
 }
-// Suivi : tolère un mot en trop ou en moins ; si deux mots entendus de suite se retrouvent plus loin (≤ 15 mots), on y saute.
+// Deux morceaux dictés pour un seul mot (« jus tice », « Mont fleury »), ou l'inverse (« p’tit » dit « petit »).
+function glued(a, b) {
+  const n = a.n + b.n;
+  return { raw: a.raw + b.raw, n: GLUE[n] || n, s: sound((a.raw + b.raw).replace(/[’']/g, '')) };
+}
+// Suivi : alignement de tout ce qui a été entendu sur le début de la réplique (programmation dynamique).
+// Coûts : mot juste 0 ; approché 0,3 ; proche 0,6 ; dit autrement 1,25 ; mot entendu en trop 0,9 (« euh » : 0,05) ;
+// mots sautés 0,8 pour le premier (moins qu'un mot en trop : « par lettre » pour « par une lettre » finit la réplique),
+// puis 0,3 par mot (un oubli de plusieurs mots se rattrape en 4 mots dits). Le dernier mot entendu, s'il est le début
+// du mot attendu (« célim… », résultat provisoire), n'est pas pris pour un mot approché.
+// La réplique peut s'arrêter n'importe où ; on renvoie la position atteinte, les mots sautés, les mots approchés
+// (avec ce qui a été entendu) et le nombre de mots entendus utilisés (le reste est pour la réplique suivante).
+const COST = { ins: 0.9, filler: 0.05, open: 0.8, ext: 0.3, sub: 1.25, near: 0.6, approx: 0.3, glue: 0.15, glue2: 0.35 };
+// D'un résultat de la dictée à l'autre, ce sont presque toujours les mêmes paires de mots : on garde les comparaisons.
+const SAME = new Map();
+function sameMemo(a, b) {
+  const k = a.raw + '\u0001' + b.raw;
+  let q = SAME.get(k);
+  if (q === undefined) { if (SAME.size > 100000) SAME.clear(); q = same(a, b); SAME.set(k, q); }
+  return q;
+}
+function pairCost(e, h, last) {
+  if (h.f) return Infinity;
+  const q = sameMemo(e, h);
+  if (last && q !== 1 && e.n.length > h.n.length && e.n.startsWith(h.n)) return Infinity;
+  return q === 1 ? 0 : q === 2 ? COST.approx : q === 3 ? COST.near : COST.sub;
+}
+const MV = { sub: ['sub', 1, 1], g12: ['g', 1, 2], g21: ['g', 2, 1], ins: ['ins', 0, 1], del: ['del'] };
 function track(exp, heard) {
-  let i = 0, j = 0;
-  const skipped = [], approx = new Map();
-  while (i < exp.length && j < heard.length) {
-    const q = same(exp[i], heard[j]);
-    if (q) { if (q === 2) approx.set(i, heard[j].raw); i++; j++; continue; }
-    if (j + 1 < heard.length && same(exp[i], heard[j + 1])) { j += 2; i++; continue; }
-    if (i + 1 < exp.length && same(exp[i + 1], heard[j]) && exp[i + 1].n.length >= 3) { skipped.push(i); i += 2; j++; continue; }
-    let jump = 0;
-    if (j + 1 < heard.length && (heard[j].n.length >= 4 || heard[j + 1].n.length >= 4)) {
-      for (let d = 2; d <= 15 && i + d + 1 < exp.length; d++) {
-        if (same(exp[i + d], heard[j]) && same(exp[i + d + 1], heard[j + 1])) { jump = d; break; }
-      }
-    }
-    if (jump) { for (let k = i; k < i + jump; k++) skipped.push(k); i += jump; continue; }
-    j++;
+  const n = exp.length, m = heard.length;
+  const A = [], D = [], BA = [], BD = [];
+  for (let i = 0; i <= n; i++) {
+    A.push(new Float64Array(m + 1).fill(Infinity)); D.push(new Float64Array(m + 1).fill(Infinity));
+    BA.push(new Array(m + 1)); BD.push(new Uint8Array(m + 1));
   }
-  return { pos: i, skipped, approx };
+  A[0][0] = 0;
+  for (let j = 1; j <= m; j++) { A[0][j] = A[0][j - 1] + (heard[j - 1].f ? COST.filler : COST.ins); BA[0][j] = MV.ins; }
+  const gh = heard.map((h, j) => (j && !h.f && !heard[j - 1].f ? glued(heard[j - 1], h) : null)); // gh[j] : heard[j-1] + heard[j]
+  const ge = exp.map((e, i) => (i ? glued(exp[i - 1], e) : null));
+  for (let i = 1; i <= n; i++) {
+    const e = exp[i - 1];
+    for (let j = 0; j <= m; j++) {
+      const o = A[i - 1][j] + COST.open, x = D[i - 1][j] + COST.ext;
+      if (o <= x) { D[i][j] = o; BD[i][j] = 0; } else { D[i][j] = x; BD[i][j] = 1; }
+      let best = Infinity, how = null;
+      const take = (c, mv) => { if (c < best) { best = c; how = mv; } };
+      if (j >= 1) take(A[i - 1][j - 1] + pairCost(e, heard[j - 1], j === m), MV.sub);
+      if (e.num) { const k = e.num.length; if (j >= k && heard.slice(j - k, j).every((h, t) => h.n === e.num[t])) take(A[i - 1][j - k], ['num', 1, k]); }
+      if (j >= 2 && gh[j - 1]) {
+        const q = sameMemo(e, gh[j - 1]);
+        if (q === 1 || q === 2) take(A[i - 1][j - 2] + (q === 1 ? COST.glue : COST.glue2), MV.g12);
+      }
+      if (i >= 2 && j >= 1 && !heard[j - 1].f) {
+        // deux mots attendus dits en un seul : exactement (« lors que », « p’tit » dit « petit ») ; sinon « n’arrive » dit « arrive » passerait
+        if (sameMemo(ge[i - 1], heard[j - 1]) === 1) take(A[i - 2][j - 1] + COST.glue, MV.g21);
+      }
+      if (j >= 1) take(A[i][j - 1] + (heard[j - 1].f ? COST.filler : COST.ins), MV.ins);
+      take(D[i][j], MV.del);
+      A[i][j] = best; BA[i][j] = how;
+    }
+  }
+  let pos = 0;
+  for (let i = 1; i <= n; i++) if (A[i][m] <= A[pos][m]) pos = i;
+  // relecture de l'alignement
+  const skipped = [], approx = new Map();
+  let i = pos, j = m, inD = false, used = null;
+  while (i > 0 || j > 0) {
+    if (inD) { skipped.push(i - 1); inD = BD[i][j] === 1; i--; continue; }
+    const mv = BA[i][j];
+    if (!mv) break;
+    if (mv === MV.del) { inD = true; continue; }
+    if (mv === MV.ins) { j--; continue; }
+    if (used === null) used = j;
+    if (mv[0] === 'sub' && same(exp[i - 1], heard[j - 1]) !== 1) approx.set(i - 1, heard[j - 1].raw);
+    if (mv === MV.g12 && same(exp[i - 1], gh[j - 1]) !== 1) approx.set(i - 1, heard[j - 2].raw + ' ' + heard[j - 1].raw);
+    i -= mv[1]; j -= mv[2];
+  }
+  return { pos, skipped: skipped.reverse(), approx, used: used === null ? 0 : used };
 }
 
 // ---------- Lecture du texte : personnages et répliques ----------
 const UP = 'A-ZÀ-ÖØ-ÞŒ';
-const NAME = `[${UP}][${UP}'’\\- ]{0,30}[${UP}]`;
-const RE_INLINE = new RegExp(`^(${NAME})\\s*(?:,\\s*([^.:—–]{1,60}?))?\\s*(?:[.:]\\s*[—–-]?|[—–])\\s*(\\S.*)$`);
-const RE_ALONE = new RegExp(`^(${NAME})\\s*(?:,\\s*([^.:—–]{1,60}?))?\\s*[.:]?$`);
-const RE_MIXED = /^([A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’\-]+(?: [A-ZÀ-ÖØ-Þa-zà-öø-ÿ'’\-]+){0,2})\s*:\s*(\S.*)$/;
-const RE_HEAD = /^(ACTE|SC[ÈE]NE|TABLEAU|PROLOGUE|[ÉE]PILOGUE|FIN|RIDEAU|PERSONNAGES)\b/i;
-const RE_ROMAN = /^[IVXLC]+$/;
-const STOP = new Set(['NON', 'OUI', 'AH', 'OH', 'EH', 'HÉ', 'HEIN', 'MAIS', 'ET', 'OK', 'ALLEZ', 'BON', 'HÉLAS', 'NOTE', 'FIN', 'MOI', 'TOI', 'QUOI', 'COMMENT', 'SILENCE', 'NOIR']);
-function cleanName(n) { return n.replace(/'/g, '’').replace(/\s+/g, ' ').trim().toUpperCase(); }
-function matchLine(line) {
+// Un nom en capitales : « GASPARD », « L’INSPECTRICE », « M. JOURDAIN », « 1ER GARDE », « A » ; 40 caractères au plus.
+const NWORD = `(?:\\d{1,2}(?:ER|RE|E|ÈME|EME|ND|NDE)|[${UP}](?:[${UP}'’∴\\-]*[${UP}∴])?\\.?)`;
+// après le premier mot, un numéro seul est permis (« FEMME 1 », « HOMME 2 »)
+const NAME = `${NWORD}(?:[ ]+(?:${NWORD}|\\d{1,3})){0,6}`;
+// Après le nom : « , didascalie » ou « (didascalie) ».
+// Dans la didascalie, « M. », « Mme. », « Dr. » ne terminent pas (« ORGON, à M. Loyal. — Sortez ! »).
+const DID = `(?:\\s*\\(([^()]{1,200})\\)|\\s*,\\s*((?:(?:\\bM{1,2}|\\bMmes?|\\bMlles?|\\bMe|\\bDr|\\bSte?)\\.|[^.:—–]){1,200}?))?`;
+const RE_INLINE = new RegExp(`^(${NAME})${DID}\\s*([.:]\\s*[—–-]?|[—–])\\s*(\\S.*)$`);
+// « NOM texte » sans séparateur (nom en colonne dans un PDF) : retenu seulement pour un nom qui revient souvent.
+const RE_BARE = new RegExp(`^(${NAME})\\s+(?=[^\\s\\d${UP}]|[${UP}][a-zà-ÿ’'])(\\S.*)$`);
+const RE_ALONE = new RegExp(`^(${NAME})${DID}\\s*[.:]?$`);
+// En minuscules : « Gaspard : », « Mme Aubry : », « Le Comte de Guiche : » ; les mots suivants ont une majuscule,
+// ou sont « de », « du », « la »… (« Il m’a dit : » n'est pas un personnage).
+const RE_MIXED = /^((?:M\.|MM\.|Me|\d{1,2}(?:er|re|e|ème|nd|nde))?\s*[A-ZÀ-ÖØ-Þ][a-zà-öø-ÿ'’\-]+(?: (?:[A-ZÀ-ÖØ-Þ][A-ZÀ-ÖØ-Þa-zà-öø-ÿ'’\-]*|de|du|des|d’|d'|la|le|les|l’|l'|von|van|di|da|del|\d{1,3})){0,3})(?:\s*\(([^()]{1,200})\))?\s*:\s*(\S.*)$/;
+// Titres de parties : « ACTE I », « Scène 2 », « SCÈNE PREMIÈRE. Philinte, Alceste. », « Prologue » ; « FIN », « Rideau. » seuls.
+// Une ligne de réplique qui commence par « fin à tout cela » ou « scène sans un mot » n'en est pas un.
+const RE_PART_I = /^(?:ACTE|Acte|SC[ÈE]NE|Sc[èe]ne|TABLEAU|Tableau|PROLOGUE|Prologue|[ÉE]PILOGUE|[ÉE]pilogue)(?:\s*$|[\s.:—–-]+(?:[IVXLC]+\b|\d+|(?:premi[eè]re?|deuxi[eè]me|troisi[eè]me|quatri[eè]me|cinqui[eè]me|sixi[eè]me|septi[eè]me|huiti[eè]me|neuvi[eè]me|dixi[eè]me|onzi[eè]me|douzi[eè]me|derni[eè]re?|seconde?|unique)\b|[A-ZÀ-Þ]{2,}|[.:—–-]*$))/i;
+const ORDINAL = /^(premi[eè]re?|deuxi[eè]me|troisi[eè]me|quatri[eè]me|cinqui[eè]me|sixi[eè]me|septi[eè]me|huiti[eè]me|neuvi[eè]me|dixi[eè]me|onzi[eè]me|douzi[eè]me|derni[eè]re?|seconde?|unique)$/;
+const RE_PART = { test: (l) => {
+  if (!/^[A-ZÀ-Þ]/.test(l) || !RE_PART_I.test(l)) return false;
+  const w2 = l.split(/[\s.:—–-]+/)[1] || ''; // « Scène sans un mot » : un mot en minuscules qui n'est pas un ordinal
+  return !(/^[a-zà-ÿ]{2,}/.test(w2) && !ORDINAL.test(w2.replace(/[^a-zà-ÿ]/g, '')));
+} };
+const RE_HEAD = { test: (l) => RE_PART.test(l) || /^(?:FIN|RIDEAU|Fin|Rideau)\s*[.!…]*$/.test(l) || /^(?:ACTE|SC[ÈE]NE|TABLEAU|PROLOGUE|[ÉE]PILOGUE|FIN|RIDEAU|PERSONNAGES)$/.test(l) };
+const RE_CAST = /^(LES\s+)?(PERSONNAGES|DISTRIBUTION|DRAMATIS\s+PERSONAE)\b/i;
+const RE_ROMAN = /^(?=[MDCLXVI])M*(C[MD]|D?C{0,3})(X[CL]|L?X{0,3})(I[XV]|V?I{0,3})$/; // « LILI » n'est pas un chiffre romain
+const STOP = new Set(['NON', 'OUI', 'AH', 'OH', 'EH', 'HÉ', 'HEIN', 'MAIS', 'ET', 'OK', 'ALLEZ', 'BON', 'HÉLAS', 'NOTE', 'FIN', 'MOI', 'TOI', 'QUOI', 'COMMENT', 'SILENCE', 'NOIR', 'À', 'Ô', 'O', 'Y', 'I', 'NB', 'N.B', 'PS', 'P.S',
+  'JAMAIS', 'TOUJOURS', 'ASSEZ', 'ATTENDS', 'ATTENDEZ', 'STOP', 'VITE', 'ALLONS', 'VIVE', 'BRAVO', 'ENFIN', 'PARDON', 'MERCI', 'ADIEU', 'BONJOUR', 'BONSOIR',
+  'SALUT', 'CHUT', 'HOLÀ', 'AÏE', 'OUF', 'BAH', 'ZUT', 'TIENS', 'TENEZ', 'VOILÀ', 'VOICI', 'VOYONS', 'RIEN', 'ATTENTION', 'REMARQUE', 'EXEMPLE', 'QUESTION', 'RÉPONSE',
+  'AU SECOURS', 'MON DIEU', 'NOM DE DIEU', 'PARBLEU', 'MORBLEU', 'SAPRISTI', 'SACREBLEU', 'HOP', 'ALLÔ', 'ALLO', 'COUPEZ', 'NOIR SALLE', 'LUMIÈRE', 'ENTRACTE']);
+function cleanName(n) { return n.replace(/'/g, '’').replace(/\s+/g, ' ').trim().replace(/\.$/, '').toUpperCase(); }
+function cleanDidas(d) { return (d || '').replace(/^\s*\(|\)\s*$/g, '').trim(); }
+// Garde-fous : une didascalie après la virgule est en minuscules (« A, E, I, O, U » n'est pas un personnage) ;
+// un nom d'une seule lettre (« A », « B ») demande « : » ou un tiret (« M. Perrin » n'est pas « M »).
+function okName(name, comma, sep) {
+  if (name.length > 40 || (comma && !/[a-zà-ÿ]/.test(comma))) return false;
+  return name.replace(/[^A-ZÀ-ÞŒ0-9]/g, '').length >= 2 || (sep !== undefined && /[:—–-]/.test(sep));
+}
+function matchLine(line, bare) {
   let m = line.match(RE_INLINE);
-  if (m) return { name: cleanName(m[1]), didas: m[2] || '', rest: m[3], kind: 'inline' };
-  m = line.match(RE_ALONE);
-  if (m) return { name: cleanName(m[1]), didas: m[2] || '', rest: '', kind: 'alone' };
-  m = line.match(RE_MIXED);
-  if (m) return { name: cleanName(m[1]), didas: '', rest: m[2], kind: 'mixed' };
+  if (m && okName(cleanName(m[1]), m[3], m[4])) return { name: cleanName(m[1]), didas: cleanDidas(m[2] || m[3]), rest: m[5], kind: 'inline' };
+  if ((m = line.match(RE_ALONE)) && okName(cleanName(m[1]), m[3])) return { name: cleanName(m[1]), didas: cleanDidas(m[2] || m[3]), rest: '', kind: 'alone' };
+  if ((m = line.match(RE_MIXED)) && okName(cleanName(m[1]), '', ':')) return { name: cleanName(m[1]), didas: cleanDidas(m[2]), rest: m[3], kind: 'mixed' };
+  if (bare) { const b = bareMatch(line); if (b && bare.has(b.name)) return b; }
   return null;
 }
+function bareMatch(line) {
+  const m = line.match(RE_BARE);
+  if (!m) return null;
+  let name = cleanName(m[1]), rest = m[2];
+  const t = name.match(/^(.*\S)\s+([A-ZÀ-ÞŒ])$/); // « PHILINTE À peine » : le « À » est au texte
+  if (t) { name = t[1]; rest = t[2] + ' ' + rest; }
+  return okName(name) && name.split(' ').length <= 4 ? { name, didas: '', rest, kind: 'bare' } : null;
+}
+// « NOM<tabulation>texte » (texte mis en colonnes dans Word) : la tabulation vaut « : ».
+function untab(l) {
+  return l.replace(/^([^\t]{1,60}?)[  ]*\t[\t  ]*(?=\S)/, (all, a) => (/[.:—–]$/.test(a) ? a + ' ' : a + ' : ')).replace(/\t/g, ' ');
+}
+// Deux lignes de suite : un mot coupé en fin de ligne (« mon-↵tagne », PDF justifié) est recollé.
+function joinText(a, b) { return /[A-Za-zÀ-ÿ]{2}-$/.test(a) && /^[a-zà-ÿ]/.test(b) ? a.slice(0, -1) + b : a + ' ' + b; }
 function splitDidas(text) {
   const did = [];
   const say = text.replace(/\(([^)]*)\)|\[([^\]]*)\]/g, (_, a, b) => { did.push((a || b || '').trim()); return ' '; });
   return { say: say.replace(/\*/g, '').replace(/\s\/\s/g, ' ').replace(/\s+/g, ' ').trim(), did };
 }
 function parseScript(raw) {
-  const lines = raw.replace(/\r\n?/g, '\n').replace(/ /g, ' ').split('\n');
+  const lines = raw.replace(/\r\n?/g, '\n').replace(/ /g, ' ').split('\n').map((l) => untab(l.trim()).trim());
   let title = '', me = '';
-  const counts = new Map(), inlineOnce = new Set();
+  const counts = new Map(), bareCounts = new Map(), solid = new Map(), inlineOnce = new Set();
   const body = [];
-  for (const l0 of lines) {
-    const l = l0.trim();
+  // Liste des personnages (« PERSONNAGES », « Distribution ») : comptée pour repérer les noms, jamais dite.
+  // Elle finit au premier acte ou à la première scène ; sans actes ni scènes, à la première ligne vide après elle.
+  let cast = 0, castLines = 0;
+  for (let k = 0; k < lines.length; k++) {
+    const l = lines[k];
     if (/^#\s+/.test(l)) { if (!title) title = l.replace(/^#\s+/, ''); continue; }
     if (/^@moi\s+/i.test(l)) { me = cleanName(l.replace(/^@moi\s+/i, '')); continue; }
     if (/^>/.test(l)) continue;
+    if (RE_CAST.test(l)) { cast = lines.slice(k + 1).some((x) => RE_PART.test(x)) ? 2 : 1; castLines = 0; body.push(''); continue; }
+    if (cast && (RE_PART.test(l) || (cast === 1 && !l && castLines))) cast = 0;
+    if (cast) {
+      const m = l && matchLine(l);
+      if (m && !STOP.has(m.name)) counts.set(m.name, (counts.get(m.name) || 0) + 1);
+      if (l) castLines++;
+      continue;
+    }
     body.push(l);
     if (!l || RE_HEAD.test(l)) continue;
-    const m = matchLine(l);
+    const m = matchLine(l) || bareMatch(l);
     if (!m || STOP.has(m.name) || RE_ROMAN.test(m.name.replace(/[ .]/g, '')) || RE_HEAD.test(m.name)) continue;
-    counts.set(m.name, (counts.get(m.name) || 0) + 1);
+    const tally = m.kind === 'bare' ? bareCounts : counts;
+    tally.set(m.name, (tally.get(m.name) || 0) + 1);
     if (m.kind === 'inline') inlineOnce.add(m.name);
+    if (m.kind === 'inline' || m.kind === 'alone') solid.set(m.name, (solid.get(m.name) || 0) + 1);
   }
+  const bare = new Set([...bareCounts].filter(([n, c]) => c >= 3 || (counts.get(n) || 0) >= 2).map(([n]) => n));
+  for (const n of bare) counts.set(n, (counts.get(n) || 0) + bareCounts.get(n));
   const strong = [...counts].filter(([, c]) => c >= 2).map(([n]) => n);
   const names = new Set(strong);
   if (strong.length >= 2) for (const n of inlineOnce) names.add(n);
   const items = [];
-  if (names.size >= 2) {
-    let cur = null;
+  // un monologue (un seul personnage, nommé au moins deux fois « NOM : » ou « NOM. ») reste du théâtre : le nom n'est pas à dire
+  if (names.size >= 2 || (names.size === 1 && (solid.get([...names][0]) || 0) >= 2)) {
+    let cur = null, pend = [];
     const push = () => { if (cur) { const d = splitDidas(cur.text); if (d.say) items.push({ who: cur.who, text: d.say, didas: [cur.didas, ...d.did].filter(Boolean).join(' — ') }); } cur = null; };
     for (const l of body) {
       if (!l) continue;
-      if (RE_HEAD.test(l)) { push(); continue; }
-      const m = matchLine(l);
-      if (m && names.has(m.name)) { push(); cur = { who: m.name, text: m.rest, didas: m.didas }; continue; }
-      if (cur) cur.text += ' ' + l;
+      if (RE_HEAD.test(l)) { push(); pend = []; continue; }
+      const m = matchLine(l, bare);
+      if (m && names.has(m.name)) { push(); cur = { who: m.name, text: m.rest, didas: [...pend, m.didas].filter(Boolean).join(' — ') }; pend = []; continue; }
+      // une didascalie seule sur sa ligne va avec ce qui suit : la réplique suivante, ou la suite de la réplique en cours
+      if (/^\([^()]*\)$/.test(l)) { pend.push(l.slice(1, -1).trim()); continue; }
+      if (cur) { if (pend.length) { cur.text += ` (${pend.join(' — ')})`; pend = []; } cur.text = joinText(cur.text, l); }
     }
     push();
     return { title, me: names.has(me) ? me : '', poem: false, items, speakers: [...names].map((n) => ({ name: n, count: items.filter((it) => it.who === n).length })).filter((s) => s.count) };
@@ -356,7 +512,7 @@ function parseScript(raw) {
   if (!title && paras.length > 1 && paras[0].length === 1 && paras[0][0].split(/\s+/).length <= 8 && !/[.,;:!?…]$/.test(paras[0][0])) title = paras.shift()[0];
   for (const pa of paras) {
     for (let k = 0; k < pa.length; k += 4) {
-      const d = splitDidas(pa.slice(k, k + 4).join(' '));
+      const d = splitDidas(pa.slice(k, k + 4).reduce(joinText));
       if (d.say) items.push({ who: '', text: d.say, didas: d.did.join(' — ') });
     }
   }
@@ -376,6 +532,9 @@ function exchanges(parsed, me) {
 // ---------- Fichiers : PDF, Word, texte ----------
 async function readTextFile(file) {
   const buf = await file.arrayBuffer();
+  const b = new Uint8Array(buf.slice(0, 2));
+  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(buf);
+  if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(buf);
   let t = new TextDecoder('utf-8').decode(buf);
   if (t.includes('�')) t = new TextDecoder('windows-1252').decode(buf);
   return t;
@@ -405,53 +564,141 @@ async function unzipEntry(buf, wanted) {
   }
   throw new Error('document.xml');
 }
+// Didascalies en italique (Word, PDF) : une ligne entière en italique, ou un passage de deux mots ou plus,
+// passe entre parenthèses ; un seul mot en italique reste dit (mot appuyé). Si presque tout est en italique,
+// l'italique ne veut rien dire et on l'ignore.
+function italicLines(lines) {
+  let all = 0, ital = 0;
+  for (const segs of lines) for (const [s, i] of segs) { const n = s.replace(/\s/g, '').length; all += n; if (i) ital += n; }
+  const use = all && ital / all < 0.6;
+  return lines.map((segs) => {
+    const merged = [];
+    for (const [s, i0] of segs) {
+      const i = use && i0 && /[A-Za-zÀ-ÿ]/.test(s) ? 1 : 0;
+      const last = merged[merged.length - 1];
+      if (last && (last[1] === i || !s.trim())) last[0] += s; else merged.push([s, i]);
+    }
+    const plain = merged.map(([s]) => s).join('');
+    if (merged.length && merged.every(([s, i]) => i || !s.trim()) && plain.trim() && !/^\s*\(.*\)\s*$/.test(plain)) return `(${plain.trim()})`;
+    return merged.map(([s, i]) => {
+      if (!i || s.trim().split(/\s+/).filter((w) => /[A-Za-zÀ-ÿ]/.test(w)).length < 2 || /[()]/.test(s)) return s;
+      const m = s.match(/^(\s*)(.*?)([\s.,;:!?]*)$/s);
+      return `${m[1]}(${m[2]})${m[3]}`;
+    }).join('');
+  });
+}
 async function readDocx(file) {
-  const xml = new TextDecoder().decode(await unzipEntry(await file.arrayBuffer(), 'word/document.xml'));
-  const doc = new DOMParser().parseFromString(xml, 'application/xml');
+  const buf = await file.arrayBuffer();
   const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const parse = (x) => new DOMParser().parseFromString(new TextDecoder().decode(x), 'application/xml');
+  const doc = parse(await unzipEntry(buf, 'word/document.xml'));
+  const on = (e) => !!e && !/^(0|false|off|none)$/i.test(e.getAttributeNS(W, 'val') || '');
+  const child = (e, name) => { for (const c of (e ? e.children : [])) if (c.namespaceURI === W && c.localName === name) return c; return null; };
+  // Styles en italique (dont ceux qui en héritent).
+  const ital = new Map();
+  try {
+    const st = parse(await unzipEntry(buf, 'word/styles.xml'));
+    const raw = new Map();
+    for (const s of st.getElementsByTagNameNS(W, 'style')) {
+      const i = child(child(s, 'rPr'), 'i'), b = child(s, 'basedOn');
+      raw.set(s.getAttributeNS(W, 'styleId'), { i: i ? on(i) : null, b: b && b.getAttributeNS(W, 'val') });
+    }
+    const res = (id, d = 0) => { const r = raw.get(id); return !r || d > 10 ? false : r.i !== null ? r.i : res(r.b, d + 1); };
+    for (const id of raw.keys()) ital.set(id, res(id));
+  } catch (e) { /* pas de styles */ }
+  const styleOf = (pr, name) => { const s = child(pr, name); return s ? ital.get(s.getAttributeNS(W, 'val')) : undefined; };
   const lines = [];
   for (const p of doc.getElementsByTagNameNS(W, 'p')) {
-    let s = '';
-    for (const n of p.getElementsByTagNameNS(W, '*')) {
-      if (n.localName === 't') s += n.textContent;
-      else if (n.localName === 'tab') s += ' ';
-      else if (n.localName === 'br') s += '\n';
+    const pPr = child(p, 'pPr');
+    const pItal = !!styleOf(pPr, 'pStyle');
+    const segs = [];
+    for (const r of p.getElementsByTagNameNS(W, 'r')) {
+      let up = r.parentNode;
+      while (up && !(up.namespaceURI === W && up.localName === 'p')) up = up.parentNode;
+      if (up !== p) continue; // zone de texte imbriquée : lue avec son propre paragraphe
+      const rPr = child(r, 'rPr'), i = child(rPr, 'i'), rs = styleOf(rPr, 'rStyle');
+      const it = i ? on(i) : rs !== undefined ? rs : pItal;
+      for (const n of r.children) {
+        if (n.namespaceURI !== W) continue;
+        if (n.localName === 't') segs.push([n.textContent, it]);
+        else if (n.localName === 'tab') segs.push(['\t', it]);
+        else if (n.localName === 'br' || n.localName === 'cr') segs.push(['\n', it]);
+        else if (n.localName === 'noBreakHyphen') segs.push(['-', it]);
+      }
     }
-    lines.push(s);
+    // un retour à la ligne dans le paragraphe (Maj + Entrée) : chaque ligne compte à part
+    let line = [];
+    for (const sg of segs) {
+      const parts = sg[0].split('\n');
+      parts.forEach((x, k) => { if (k) { lines.push(line); line = []; } if (x) line.push([x, sg[1]]); });
+    }
+    lines.push(line);
   }
-  return lines.join('\n');
+  return italicLines(lines).join('\n');
 }
+function withResolvers() { let resolve, reject; const promise = new this((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; }
 async function readPdf(file) {
+  if (!Promise.withResolvers) Promise.withResolvers = withResolvers; // iOS d'avant 17.4
   const pdfjs = await import('./lib/pdf.min.js');
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL('./lib/pdf.worker.min.js', location.href).href;
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('./lib/pdf.worker.shim.js', location.href).href;
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
-  const out = [];
+  const pages = [];
   for (let k = 1; k <= pdf.numPages; k++) {
     const page = await pdf.getPage(k);
     const tc = await page.getTextContent();
+    // Le nom des polices dit l'italique (« Garamond-Italic », « TimesNewRomanPS-ItalicMT », « Minion-It »).
+    const italic = {};
+    try {
+      await page.getOperatorList();
+      for (const it of tc.items) {
+        if (!it.fontName || it.fontName in italic) continue;
+        const f = page.commonObjs.has(it.fontName) ? page.commonObjs.get(it.fontName) : null;
+        italic[it.fontName] = !!f && /italic|oblique|[-,]it(?![a-z])|kursiv/i.test(f.name || '');
+      }
+    } catch (e) { /* sans les polices : pas d'italique */ }
     const rows = [];
     for (const it of tc.items) {
       if (!('str' in it) || !it.str.trim()) continue;
       const x = it.transform[4], y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 10;
       let row = rows.find((r) => Math.abs(r.y - y) < h * 0.5);
       if (!row) { row = { y, h, parts: [] }; rows.push(row); }
-      row.parts.push({ x, s: it.str, w: it.width || 0 });
+      row.parts.push({ x, s: it.str, w: it.width || 0, i: !!italic[it.fontName] });
     }
     rows.sort((a, b) => b.y - a.y);
-    let prev = null;
     for (const r of rows) {
       r.parts.sort((a, b) => a.x - b.x);
-      let s = '', end = null;
-      for (const p of r.parts) { if (end !== null && p.x - end > 1.5) s += ' '; s += p.s; end = p.x + p.w; }
-      s = s.replace(/\s+/g, ' ').trim();
-      if (/^\d{1,4}$/.test(s)) continue; // numéro de page
-      if (prev && prev.y - r.y > Math.max(prev.h, r.h) * 1.9) out.push('');
-      out.push(s);
-      prev = r;
+      const segs = [];
+      let end = null;
+      // un grand blanc entre deux morceaux (nom en colonne, puis texte) vaut une tabulation
+      for (const p of r.parts) { if (end !== null && p.x - end > 1.5) segs.push([p.x - end > 2.5 * r.h ? '\t' : ' ', p.i]); segs.push([p.s, p.i]); end = p.x + p.w; }
+      r.segs = segs;
+      r.s = segs.map((x) => x[0]).join('').replace(/[  ]+/g, ' ').trim();
     }
-    out.push('');
+    pages.push(rows);
   }
-  return out.join('\n');
+  // En-têtes et pieds de page : même texte (chiffres mis à part) à la même hauteur sur la plupart des pages.
+  const keyOf = (r) => r.s.toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ');
+  const edges = new Map();
+  for (const rows of pages) {
+    for (const r of new Set([...rows.slice(0, 2), ...rows.slice(-2)])) { const k = keyOf(r) + '@' + Math.round(r.y / 4); edges.set(k, (edges.get(k) || 0) + 1); }
+  }
+  // (au moins 40 % des pages : un en-tête des seules pages paires est aussi retiré)
+  const need = pages.length >= 4 ? Math.max(2, Math.floor(pages.length * 0.4)) : pages.length;
+  const lines = [];
+  for (const rows of pages) {
+    let prev = null;
+    rows.forEach((r, idx) => {
+      const k = keyOf(r);
+      const edge = idx < 2 || idx >= rows.length - 2;
+      if (/^[-–— ]*(page\s*)?#+(\s*(\/|sur|of)\s*#+)?[-–— ]*$/.test(k)) return; // numéro de page
+      if (edge && pages.length >= 2 && edges.get(k + '@' + Math.round(r.y / 4)) >= need) return;
+      if (prev && prev.y - r.y > Math.max(prev.h, r.h) * 1.9) lines.push([]);
+      lines.push(r.segs);
+      prev = r;
+    });
+    lines.push([]);
+  }
+  return italicLines(lines).map((l) => l.replace(/[  ]+/g, ' ').replace(/ ?\t ?/g, '\t').trim()).join('\n');
 }
 
 // ---------- Mémoire (sur l'iPhone seulement) ----------
@@ -600,11 +847,12 @@ function startSession(from) {
   const st = {
     t0: now(), date: new Date(), from, k: from, active: true, rec: null, recs: 0, ends: 0, relaunch: [], errors: [], pauses: [],
     base: '', finals: '', interim: '', anchor: 0, openAt: 0, firstOpen: null, lastAt: 0, readyAt: 0, hintLevel: 0, timer: null, doneAt: 0,
-    lines: [], audio: setAudio('play-and-record'), wake: null, beeps: '', dups: 0, resets: 0,
+    lines: [], audio: setAudio('play-and-record'), wake: null, beeps: '', dups: 0, resets: 0, cuts: [], waitOpen: true,
   };
   session = st;
   $('se-setup').hidden = true; $('se-end').hidden = true; $('se-run').hidden = false; $('resume').hidden = true;
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { st.wake = w; }).catch(() => {}); } catch (e) { /* rien */ }
+  st.anchor = 0;
   startRec(st);
   beginLine(st);
   tick(st);
@@ -612,7 +860,6 @@ function startSession(from) {
 function heardWords(st) { return tokens(spellNumbers(st.base + ' ' + st.finals + ' ' + st.interim)).map(word); }
 function beginLine(st) {
   const e = ex[st.k];
-  st.anchor = heardWords(st).length;
   st.hintLevel = 0; st.doneAt = 0;
   const words = displayWords(e.line);
   const exp = tokens(e.line).map(word);
@@ -665,7 +912,8 @@ function startRec(st) {
     if (st.rec !== rec) return;
     st.openAt = now();
     if (st.firstOpen === null) st.firstOpen = (st.openAt - asked) / 1000;
-    if (st.readyAt < st.openAt) st.readyAt = st.openAt;
+    // seulement à l'ouverture qui suit un démarrage ou « Je continue » : une relance après une coupure ne remet pas le chrono du silence à zéro
+    if (st.waitOpen) { st.waitOpen = false; if (st.readyAt < st.openAt) st.readyAt = st.openAt; }
   };
   rec.onresult = (e) => {
     if (st.rec !== rec) return;
@@ -677,17 +925,21 @@ function startRec(st) {
       if (!e.results[r].isFinal) { mid += ' ' + t; continue; }
       if (!k) continue;
       const allK = segs.map((x) => x.k).join(' '), last = segs[segs.length - 1];
-      if (allK && k.startsWith(allK)) { segs.length = 0; dup = true; } // tout le texte redonné
-      else if (last && k.startsWith(last.k)) { segs.pop(); dup = true; } // le résultat précédent redonné et prolongé
+      if (allK && startsWords(k, allK)) { segs.length = 0; dup = true; } // tout le texte redonné
+      else if (last && startsWords(k, last.k)) { segs.pop(); dup = true; } // le résultat précédent redonné et prolongé
       segs.push({ t, k });
     }
     let fin = segs.map((x) => x.t).join(' ');
     const finK = segs.map((x) => x.k).join(' ');
-    if (finK && key(mid).startsWith(finK)) { fin = ''; dup = true; }
+    if (finK && startsWords(key(mid), finK)) { fin = ''; dup = true; }
     if (dup && !st.dupSeen) { st.dups++; st.dupSeen = true; } else if (!dup) st.dupSeen = false;
-    // Liste de résultats repartie de zéro sans fin d'écoute : on garde ce qui était entendu.
-    const prevK = key(st.finals);
-    if (prevK && !(key(fin + ' ' + mid)).startsWith(prevK)) { st.base += ' ' + st.finals + ' ' + st.interim; st.resets++; }
+    // Liste de résultats repartie de zéro sans fin d'écoute : on garde ce qui était entendu
+    // (aussi quand tout était encore provisoire : les deux premiers mots ne sont plus les mêmes).
+    const prevK = key(st.finals), prevAll = key(st.finals + ' ' + st.interim), nowAll = key(fin + ' ' + mid);
+    const head = (x) => x.split(' ').slice(0, 2).join(' ');
+    if ((prevK && !startsWords(nowAll, prevK)) || (!prevK && prevAll.split(' ').length >= 3 && nowAll && head(nowAll) !== head(prevAll))) {
+      st.base += ' ' + st.finals + ' ' + st.interim; st.resets++;
+    }
     st.finals = fin; st.interim = mid;
     update(st);
   };
@@ -696,7 +948,9 @@ function startRec(st) {
     if (st.rec !== rec || !st.active) return;
     st.ends++;
     if (st.error === 'not-allowed' || st.error === 'service-not-allowed') { pause(st, 'L’iPhone n’a pas le droit d’écouter. Vérifie l’accès au micro dans les réglages de Safari.', 'refus'); return; }
-    if (st.ends > 30) { pause(st, 'L’écoute s’arrête sans cesse. Touche « Je continue ».', 'coupures'); return; }
+    const t = now();
+    st.cuts = st.cuts.filter((x) => t - x < 30000); st.cuts.push(t);
+    if (st.cuts.length > 12) { pause(st, 'L’écoute s’arrête sans cesse. Touche « Je continue ».', 'coupures'); return; }
     // L'iPhone a coupé l'écoute : on relance aussitôt, en gardant ce qui était entendu.
     st.relaunch.push(((now() - st.t0) / 1000).toFixed(1));
     st.base += ' ' + st.finals + ' ' + st.interim;
@@ -710,18 +964,18 @@ function update(st) {
   if (!st.active || !st.cur) return;
   const heard = heardWords(st).slice(st.anchor);
   const c = st.cur;
-  const r = track(c.exp, heard);
   const t = now();
   if (heard.length) st.lastAt = t;
   if (heard.length && !c.firstWordAt) c.firstWordAt = t;
+  if (!c.exp.length) return; // réplique muette (« … ») : tick() la fait passer
+  const r = track(c.exp, heard);
   if (r.pos > c.pos) {
-    c.pos = r.pos;
     st.hintLevel = 0;
     $('bubble').textContent = '';
     $('status').textContent = '';
   }
-  c.skipped = new Set([...c.skipped, ...r.skipped.filter((i) => i < c.pos)]);
-  for (const [i, w] of r.approx) if (i < c.pos) c.approx.set(i, w);
+  // l'alignement le plus récent fait foi, sauf s'il recule (résultat provisoire revu à la baisse)
+  if (r.pos >= c.pos) { c.pos = r.pos; c.skipped = new Set(r.skipped); c.approx = r.approx; c.used = r.used; }
   paintLine(st);
   if (c.pos >= c.exp.length && !st.doneAt) { st.doneAt = t; $('status').textContent = '✓'; }
 }
@@ -730,13 +984,17 @@ function nextLine(st) {
   st.lines.push({ n: c.exp.length, said: c.pos, hints: c.hinted.size, skipped: c.skipped.size, approx: c.approx.size,
     first: c.firstWordAt ? ((c.firstWordAt - st.readyAt) / 1000).toFixed(1) : '—', dur: ((now() - c.shownAt) / 1000).toFixed(1), touch: !!c.skippedByTouch,
     detail: { k: st.k, words: c.words, hinted: [...c.hinted], skipped: [...c.skipped], approx: [...c.approx] } });
+  // ce qui a été dit au-delà de la réplique (récitation d'un trait) compte pour la suivante ; après « Réplique suivante », on repart à zéro
+  st.anchor = c.skippedByTouch ? heardWords(st).length : st.anchor + (c.used || 0);
   st.k++;
   if (st.k >= ex.length) { endSession(true); return; }
   beginLine(st);
+  update(st); // les mots déjà dits pour cette réplique (récitation d'un trait) comptent tout de suite
 }
 function tick(st) {
   if (!st.active) return;
   const t = now(), c = st.cur;
+  if (!st.doneAt && !c.exp.length && st.openAt && t > st.readyAt) st.doneAt = t; // réplique muette : un temps, puis la suite
   if (st.doneAt) {
     if (t - st.doneAt > T.end) nextLine(st);
   } else if (st.openAt && t > st.readyAt) {
@@ -747,7 +1005,7 @@ function tick(st) {
       st.hintLevel++;
       let target = c.words[c.pos], ids = [c.pos];
       if (/[’'\-]\s*$/.test(target) && c.pos + 1 < c.words.length) { target += c.words[c.pos + 1]; ids.push(c.pos + 1); }
-      target = target.replace(/[\s.,:;!?«»…—–()]/g, '');
+      target = target.replace(/[\s.,:;!?«»“”"…—–()_*\[\]]/g, '').replace(/^[-'’]+|-+$/g, '');
       let shown;
       if (st.hintLevel === 1) shown = target.slice(0, /^[a-zà-ÿ]{1,3}[’']/i.test(target) ? target.search(/[’']/) + 2 : 1);
       else if (st.hintLevel === 2) shown = target.slice(0, Math.max(2, Math.ceil(target.length / 2)));
@@ -777,13 +1035,23 @@ function pause(st, msg, why) {
 $('resume').addEventListener('click', () => {
   const st = session;
   if (!st) return;
-  st.active = true; st.error = null; st.ends = 0; st.openAt = 0; st.lastAt = 0; st.hintLevel = 0;
+  st.active = true; st.error = null; st.cuts = []; st.openAt = 0; st.lastAt = 0; st.hintLevel = 0; st.waitOpen = true;
   st.readyAt = now();
   $('resume').hidden = true; $('status').textContent = '';
   startRec(st);
   tick(st);
 });
-$('skip').addEventListener('click', () => { const st = session; if (!st) return; st.cur.skippedByTouch = true; nextLine(st); if (session === st && !st.active) { st.active = true; $('resume').hidden = true; startRec(st); tick(st); } });
+$('skip').addEventListener('click', () => {
+  const st = session;
+  if (!st) return;
+  st.cur.skippedByTouch = true;
+  nextLine(st);
+  if (session === st && !st.active) {
+    st.active = true; st.error = null; st.cuts = []; st.openAt = 0; st.lastAt = 0; st.waitOpen = true;
+    $('resume').hidden = true; $('status').textContent = '';
+    startRec(st); tick(st);
+  }
+});
 $('stop').addEventListener('click', () => { if (session) endSession(false); });
 
 function endSession(finished) {
@@ -802,12 +1070,12 @@ function endSession(finished) {
   text.last = st.k >= ex.length ? 0 : st.k;
   text.history.push({ date: st.date.toISOString(), mode, from: st.from, done, words: sum.n, hints: sum.h, skipped: sum.s, approx: sum.x, dur: st.dur });
   if (text.history.length > 200) text.history.splice(0, text.history.length - 200);
-  save();
+  const saved = save();
   st.sum = sum;
   lastSession = st;
   $('se-run').hidden = true; $('se-end').hidden = false; $('report').hidden = true; $('copied').textContent = '';
   $('end-title').textContent = finished ? (sum.h + sum.s === 0 ? 'Scène sans aucune aide !' : 'Scène terminée') : 'Séance arrêtée';
-  $('end-sum').textContent = `${plural(done, 'réplique', 'répliques')} sur ${ex.length - st.from} · ${plural(sum.h, 'mot soufflé', 'mots soufflés')} · ${plural(sum.s, 'mot sauté', 'mots sautés')} · ${plural(sum.x, 'mot approché', 'mots approchés')} · ${st.dur} s`;
+  $('end-sum').textContent = `${plural(done, 'réplique', 'répliques')} sur ${ex.length - st.from} · ${plural(sum.h, 'mot soufflé', 'mots soufflés')} · ${plural(sum.s, 'mot sauté', 'mots sautés')} · ${plural(sum.x, 'mot approché', 'mots approchés')} · ${st.dur} s` + (saved ? '' : ' · la mémoire de l’iPhone est pleine : séance non enregistrée');
   const ul = $('end-issues');
   ul.replaceChildren();
   for (const l of st.lines) {
@@ -844,7 +1112,7 @@ let lastSession = null;
 // Rapport technique : nombres et temps seulement (jamais le texte, le titre ni les personnages).
 function report(st) {
   const L = [];
-  L.push('RÉPÉTITION 0.1.0 — rapport technique (sans le texte)');
+  L.push('RÉPÉTITION 0.2.0 — rapport technique (sans le texte)');
   L.push('Date : ' + st.date.toLocaleString('fr-FR'));
   L.push('Navigateur : ' + navigator.userAgent);
   L.push('Ouverte depuis l’écran d’accueil : ' + (STANDALONE ? 'oui' : 'non'));
