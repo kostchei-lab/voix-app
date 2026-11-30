@@ -48,6 +48,9 @@ Les notes de projet et les recherches sont ailleurs, dans un dépôt privé.
   toute la séance (pas d'ouverture par réplique), mots allumés au fil de la voix, souffleur à l'écran après 3 s de blanc
   (première lettre, moitié du mot, mot), mots sautés et approchés signalés sans bloquer, bilan et rapport technique sans
   le texte. Le texte reste dans la mémoire de la page ; lecture des PDF par pdf.js 4.10.38 (licence Apache 2.0, `repetition/lib/`).
+  **Version 0.3 (30 novembre 2026, essai)** : option « Signal à voix haute » : la voix française de l'iPhone (synthèse,
+  voix au choix, réglage gardé) lit la dernière réplique avant la sienne ; pendant la voix, ni chrono ni aide, et ce que le
+  micro capte n'est pas compté ; la page reprend seule si la voix ne finit pas. Le rapport dit si l'écoute a tenu après la voix.
   **Version 0.2 (28 novembre 2026)**, éprouvée sur 13 vraies pièces du domaine public (corpus DraCor) mises en texte, Word et PDF
   de huit façons, et sur 15 000 répliques dictées avec des erreurs de dictée simulées :
   - formats reconnus en plus : « NOM (didascalie) : texte », « NOM<tabulation>texte » (colonnes de Word), nom en colonne dans
@@ -69,6 +72,7 @@ Les notes de projet et les recherches sont ailleurs, dans un dépôt privé.
 Tests : `npm test` (dont les mesures de Souffleur), `node tests/e2e-poesies.cjs . <captures>`,
 `node tests/e2e-souffleur-test.cjs . <captures>` (page de test v5.1), `node tests/e2e-repetition.cjs . <captures>` (Répétition, scène inventée seulement),
 `node tests/e2e-repetition-textes.cjs . <captures>` (Répétition 0.2 : formats de textes, dictée imparfaite, Word, PDF, séances ; textes inventés seulement),
+`node tests/e2e-repetition-voix.cjs . <captures>` (Répétition 0.3 : signal à voix haute, synthèse simulée),
 mesure sur de vraies pièces : voir `tests/corpus/README.md`,
 `python3 tests/make-test-replique.py <replique.wav>` puis `node tests/e2e-souffleur-jeu.cjs . <replique.wav> <captures>`.
 

@@ -137,10 +137,21 @@ pre.report { white-space: pre-wrap; font-size: 12px; background: var(--soft); bo
         <button id="mode-voir" aria-pressed="false">Texte visible</button>
         <button id="mode-coeur" aria-pressed="true">Par cœur</button>
       </div>
+      <div id="voice-box">
+        <div class="seg" role="group" aria-label="Signal">
+          <button id="voice-off" aria-pressed="true">Signal en silence</button>
+          <button id="voice-on" aria-pressed="false">Signal à voix haute</button>
+        </div>
+        <div id="voice-pick" hidden>
+          <label class="field" for="voice-name">Voix du signal</label>
+          <select id="voice-name"></select>
+          <p class="small">Essai : la voix de l’iPhone lit la dernière réplique avant la tienne, puis la page t’écoute. Avec des écouteurs, le son est plus fort.</p>
+        </div>
+      </div>
       <label class="field" for="se-from">Commencer à</label>
       <select id="se-from"></select>
       <div class="row"><button class="primary big" id="go">Commencer</button></div>
-      <p class="small">Un seul toucher : ensuite la page enchaîne seule. Lis le signal en silence, puis dis ta réplique. Après 3 s de blanc, elle souffle la première lettre, puis la moitié du mot, puis le mot.</p>
+      <p class="small">Un seul toucher : ensuite la page enchaîne seule. Le signal s’affiche (et se dit à voix haute si tu l’as choisi), puis dis ta réplique. Après 3 s de blanc, elle souffle la première lettre, puis la moitié du mot, puis le mot.</p>
       <div class="row"><button class="link danger" id="se-delete">Effacer ce texte de l'iPhone</button></div>
     </div>
     <div id="se-run" hidden>
@@ -826,6 +837,7 @@ function openText(id) {
   sel.value = String(Math.min(text.last || 0, Math.max(0, ex.length - 1)));
   $('se-setup').hidden = false; $('se-run').hidden = true; $('se-end').hidden = true;
   $('go').disabled = !ex.length;
+  renderVoice();
   show('session');
 }
 $('se-back').addEventListener('click', () => { if (session) endSession(false); renderList(); show('library'); });
@@ -835,6 +847,64 @@ $('se-delete').addEventListener('click', () => {
   save();
   renderList(); show('library');
 });
+
+// ---------- Voix du signal (essai 0.3.0) : la synthèse de l'iPhone lit la dernière réplique du signal ----------
+const SYNTH = 'speechSynthesis' in window && typeof SpeechSynthesisUtterance === 'function' ? window.speechSynthesis : null;
+if (!db.voice) db.voice = { on: false, uri: '' };
+function frVoices() {
+  if (!SYNTH) return [];
+  const seen = new Set();
+  const good = (v) => /premium|enhanced|amélioré|siri/i.test(v.voiceURI + ' ' + v.name) ? 0 : 1;
+  return SYNTH.getVoices().filter((v) => /^fr\b/i.test(v.lang) && !seen.has(v.voiceURI) && seen.add(v.voiceURI))
+    .sort((a, b) => (a.lang.toLowerCase() === 'fr-fr' ? 0 : 1) - (b.lang.toLowerCase() === 'fr-fr' ? 0 : 1) || good(a) - good(b) || a.name.localeCompare(b.name));
+}
+function pickVoice() { const vs = frVoices(); return vs.find((v) => v.voiceURI === db.voice.uri) || vs[0] || null; }
+function renderVoice() {
+  $('voice-box').hidden = !SYNTH;
+  $('voice-on').setAttribute('aria-pressed', !!db.voice.on); $('voice-off').setAttribute('aria-pressed', !db.voice.on);
+  $('voice-pick').hidden = !db.voice.on;
+  const sel = $('voice-name'), vs = frVoices(), cur = pickVoice();
+  sel.replaceChildren();
+  if (!vs.length) sel.append(el('option', '', 'Voix française par défaut'));
+  for (const v of vs) {
+    const o = el('option', '', `${v.name} (${v.lang}${/premium|enhanced/i.test(v.voiceURI) ? ', améliorée' : ''})`);
+    o.value = v.voiceURI; if (cur && v.voiceURI === cur.voiceURI) o.selected = true;
+    sel.append(o);
+  }
+}
+if (SYNTH) { try { SYNTH.addEventListener('voiceschanged', renderVoice); } catch (e) { /* ancien Safari */ } }
+$('voice-on').addEventListener('click', () => { db.voice.on = true; save(); renderVoice(); });
+$('voice-off').addEventListener('click', () => { db.voice.on = false; save(); renderVoice(); });
+$('voice-name').addEventListener('change', () => { db.voice.uri = $('voice-name').value; save(); });
+// Lit le texte ; done() est appelé une seule fois : fin normale, erreur, ou délai dépassé (Safari oublie parfois la fin).
+function speak(st, text, done) {
+  const token = {};
+  st.sayTok = token;
+  let over = false;
+  const t0 = now();
+  const finish = (how) => {
+    if (over || st.sayTok !== token) return;
+    over = true; clearTimeout(guard); st.sayTok = null;
+    st.voice.ends[how] = (st.voice.ends[how] || 0) + 1;
+    st.voice.durs.push((now() - t0) / 1000);
+    done();
+  };
+  const words = tokens(text).length;
+  const guard = setTimeout(() => { finish('délai dépassé'); try { SYNTH.cancel(); } catch (e) { /* rien */ } }, Math.max(4000, 3000 + words * 600));
+  try {
+    SYNTH.cancel();
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = 'fr-FR';
+    const v = pickVoice();
+    if (v) { u.voice = v; u.lang = v.lang; }
+    u.onstart = () => { if (st.sayTok === token && st.voice.firstStart === null) st.voice.firstStart = (now() - t0) / 1000; };
+    u.onend = () => finish('fin normale');
+    u.onerror = (e) => { if (over || st.sayTok !== token) return; if (st.voice.errors.length < 20) st.voice.errors.push(`${((now() - st.t0) / 1000).toFixed(1)} s ${e.error || 'erreur'}`); finish('erreur'); };
+    SYNTH.speak(u);
+    st.voice.said++;
+  } catch (e) { finish('erreur'); }
+}
+function hush(st) { const busy = st.sayTok || st.speaking; st.sayTok = null; st.speaking = false; try { if (SYNTH && busy) SYNTH.cancel(); } catch (e) { /* rien */ } }
 
 const API = window.SpeechRecognition || window.webkitSpeechRecognition;
 const HAS_SESSION = 'audioSession' in navigator;
@@ -848,7 +918,15 @@ function startSession(from) {
     t0: now(), date: new Date(), from, k: from, active: true, rec: null, recs: 0, ends: 0, relaunch: [], errors: [], pauses: [],
     base: '', finals: '', interim: '', anchor: 0, openAt: 0, firstOpen: null, lastAt: 0, readyAt: 0, hintLevel: 0, timer: null, doneAt: 0,
     lines: [], audio: setAudio('play-and-record'), wake: null, beeps: '', dups: 0, resets: 0, cuts: [], waitOpen: true,
+    speaking: false, sayTok: null,
+    voice: { on: !!(SYNTH && db.voice.on), name: '', said: 0, ends: {}, durs: [], errors: [], firstStart: null, audioAfter: null },
   };
+  if (st.voice.on) {
+    const v = pickVoice();
+    st.voice.name = v ? `${v.name} (${v.lang})` : 'par défaut';
+    // débloque la voix dans le toucher « Commencer » (Safari refuse sinon de parler sans geste)
+    try { SYNTH.cancel(); const u = new SpeechSynthesisUtterance(' '); u.volume = 0; SYNTH.speak(u); } catch (e) { /* rien */ }
+  }
   session = st;
   $('se-setup').hidden = true; $('se-end').hidden = true; $('se-run').hidden = false; $('resume').hidden = true;
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { st.wake = w; }).catch(() => {}); } catch (e) { /* rien */ }
@@ -882,6 +960,25 @@ function beginLine(st) {
   $('me-who').textContent = e.who || '';
   $('bubble').textContent = '';
   $('status').textContent = shown.length ? 'Lis le signal…' : 'À toi.';
+  hush(st);
+  if (st.voice.on && shown.length) {
+    // pendant la voix : pas de chrono, et ce que le micro capte (la voix elle-même) n'est pas compté comme dit
+    st.speaking = true; st.cur.sayWords = 0; st.cur.read = 0;
+    st.readyAt = Infinity;
+    $('status').textContent = 'Écoute le signal…';
+    const said0 = heardWords(st).length;
+    speak(st, shown[shown.length - 1].text, () => {
+      st.speaking = false;
+      const n = heardWords(st).length;
+      st.cur.sayWords = Math.max(0, n - said0);
+      st.cur.sayDur = st.voice.durs[st.voice.durs.length - 1];
+      st.anchor = n;
+      if (st.voice.audioAfter === null && HAS_SESSION) { try { st.voice.audioAfter = navigator.audioSession.type; } catch (e) { st.voice.audioAfter = '?'; } }
+      st.readyAt = now();
+      st.cur.shownAt = Math.min(st.cur.shownAt, now());
+      if (st.active && $('status').textContent === 'Écoute le signal…') $('status').textContent = 'À toi.';
+    });
+  }
   paintLine(st);
 }
 function paintLine(st) {
@@ -961,7 +1058,7 @@ function startRec(st) {
   try { rec.start(); } catch (err) { pause(st, 'Je n’arrive pas à écouter. Touche « Je continue ».', 'démarrage impossible'); }
 }
 function update(st) {
-  if (!st.active || !st.cur) return;
+  if (!st.active || !st.cur || st.speaking) return;
   const heard = heardWords(st).slice(st.anchor);
   const c = st.cur;
   const t = now();
@@ -983,6 +1080,7 @@ function nextLine(st) {
   const c = st.cur;
   st.lines.push({ n: c.exp.length, said: c.pos, hints: c.hinted.size, skipped: c.skipped.size, approx: c.approx.size,
     first: c.firstWordAt ? ((c.firstWordAt - st.readyAt) / 1000).toFixed(1) : '—', dur: ((now() - c.shownAt) / 1000).toFixed(1), touch: !!c.skippedByTouch,
+    say: c.sayDur != null ? c.sayDur.toFixed(1) : null, sayWords: c.sayWords || 0,
     detail: { k: st.k, words: c.words, hinted: [...c.hinted], skipped: [...c.skipped], approx: [...c.approx] } });
   // ce qui a été dit au-delà de la réplique (récitation d'un trait) compte pour la suivante ; après « Réplique suivante », on repart à zéro
   st.anchor = c.skippedByTouch ? heardWords(st).length : st.anchor + (c.used || 0);
@@ -1026,6 +1124,7 @@ function stopRec(st) { const rec = st.rec; st.rec = null; try { if (rec) rec.sto
 function pause(st, msg, why) {
   st.active = false;
   clearTimeout(st.timer);
+  if (st.speaking) { hush(st); st.anchor = heardWords(st).length; }
   stopRec(st);
   st.base += ' ' + st.finals + ' ' + st.interim; st.finals = st.interim = '';
   st.pauses.push(`${((now() - st.t0) / 1000).toFixed(1)} s ${why}`);
@@ -1060,6 +1159,7 @@ function endSession(finished) {
   session = null;
   st.active = false;
   clearTimeout(st.timer);
+  hush(st);
   stopRec(st);
   setAudio('auto');
   try { if (st.wake) st.wake.release(); } catch (e) { /* rien */ }
@@ -1112,7 +1212,7 @@ let lastSession = null;
 // Rapport technique : nombres et temps seulement (jamais le texte, le titre ni les personnages).
 function report(st) {
   const L = [];
-  L.push('RÉPÉTITION 0.2.0 — rapport technique (sans le texte)');
+  L.push('RÉPÉTITION 0.3.0 — rapport technique (sans le texte)');
   L.push('Date : ' + st.date.toLocaleString('fr-FR'));
   L.push('Navigateur : ' + navigator.userAgent);
   L.push('Ouverte depuis l’écran d’accueil : ' + (STANDALONE ? 'oui' : 'non'));
@@ -1124,10 +1224,16 @@ function report(st) {
   L.push('Relances après une coupure par l’iPhone, à : ' + (st.relaunch.length ? st.relaunch.map((s) => s + ' s').join(', ') : 'aucune'));
   L.push('Pauses : ' + (st.pauses.length ? st.pauses.join(', ') : 'aucune'));
   L.push('Erreurs : ' + (st.errors.length ? st.errors.join(', ') : 'aucune'));
+  if (st.voice.on) {
+    const v = st.voice, avg = v.durs.length ? (v.durs.reduce((a, b) => a + b, 0) / v.durs.length).toFixed(1) + ' s' : '—';
+    L.push(`Voix du signal : oui, ${v.name} ; ${v.said} signal(s) lu(s), durée moyenne ${avg}, début de la 1re voix ${v.firstStart === null ? '—' : v.firstStart.toFixed(2) + ' s'} après la demande`);
+    L.push('Fins de la voix : ' + (Object.keys(v.ends).length ? Object.entries(v.ends).map(([k, n]) => `${k} ${n}`).join(', ') : 'aucune'));
+    L.push('Erreurs de la voix : ' + (v.errors.length ? v.errors.join(', ') : 'aucune') + ' ; réglage son après la 1re voix : ' + (v.audioAfter || '—'));
+  } else L.push('Voix du signal : non (signal en silence)');
   L.push('Bips entendus, selon toi : ' + (st.beeps || 'pas répondu'));
   L.push(`Résultats de la reconnaissance : doublons repérés ${st.dups}, listes reparties de zéro ${st.resets}`);
-  L.push('Par réplique (mots, dits, soufflés, sautés, approchés, 1er mot après le signal, durée) :');
-  st.lines.forEach((l, i) => L.push(`  ${st.from + i + 1} : ${l.n} mots, ${l.said} dits, ${l.hints} soufflés, ${l.skipped} sautés, ${l.approx} approchés, 1er mot ${l.first} s, ${l.dur} s${l.touch ? ', passée au toucher' : ''}`));
+  L.push('Par réplique (mots, dits, soufflés, sautés, approchés, 1er mot après le signal, durée' + (st.voice.on ? ', voix, mots captés pendant la voix' : '') + ') :');
+  st.lines.forEach((l, i) => L.push(`  ${st.from + i + 1} : ${l.n} mots, ${l.said} dits, ${l.hints} soufflés, ${l.skipped} sautés, ${l.approx} approchés, 1er mot ${l.first} s, ${l.dur} s${st.voice.on ? (l.say ? `, voix ${l.say} s, ${l.sayWords} captés` : ', sans voix') : ''}${l.touch ? ', passée au toucher' : ''}`));
   return L.join('\n');
 }
 $('copy').addEventListener('click', async () => {

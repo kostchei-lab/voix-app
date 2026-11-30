@@ -1,6 +1,6 @@
 // Fonctionne hors connexion : réseau d'abord, copie locale en secours. Le texte du rôle n'est jamais mis en cache ici
 // (il reste dans la mémoire de la page) ; seuls la page et la bibliothèque de lecture des PDF le sont.
-const CACHE = 'repetition-0.2.0';
+const CACHE = 'repetition-0.3.0';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'lib/pdf.min.js', 'lib/pdf.worker.min.js', 'lib/pdf.worker.shim.js', 'lib/withresolvers.js'];
 
