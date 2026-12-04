@@ -57,7 +57,7 @@ fs.writeFileSync(DOCX, zip([
 const PDF = path.join(tmp, 'chats.pdf');
 
 const FAKE = `
-  window.__TIMING = { stall: 500, step: 400, first: 200, deaf: 3000, ping: 800, recheck: 600 };
+  window.__TIMING = { stall: 500, step: 400, first: 200, deaf: 3000, ping: 800, recheck: 600, lastWord: 300, planePoll: 300 };
   window.__recs = [];
   class FakeRec {
     constructor() { window.__rec = this; window.__recs.push(this); this.results = []; }
@@ -103,7 +103,7 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
     const errors = [], outside = [];
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('console', (m) => { if (m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(m.text())) errors.push(m.text()); });
-    page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? 'Zoé' : undefined));
+    page.on('dialog', (d) => { const m = /(\d+) × (\d+)/.exec(d.message()); d.accept(m ? String(m[1] * m[2]) : d.type() === 'prompt' ? 'Zoé' : undefined); });
     page.on('request', (r) => { if (!r.url().startsWith(base) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) outside.push(r.url()); });
     await page.goto(url);
     const text = (s) => page.$eval(s, (n) => n.textContent);
@@ -185,6 +185,13 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
       await page.waitForSelector('#bravo:not([hidden])');
       check((await count('.poem .w.skip')) === 6, `${tag} un vers oublié : ${await count('.poem .w.skip')} mots sautés, la suite est suivie`);
 
+      // Mot remplacé (« gâteau ») et dernier mot jamais reconnu (« jamais ») : « dit autrement », pas 3 étoiles, la séance finit
+      await page.click('#go');
+      await listening();
+      await say(all.replace('un fromage', 'un gâteau').replace(/prendrait plus$/, 'prendrait jamais'));
+      await page.waitForSelector('#bravo:not([hidden])', { timeout: 5000 });
+      check((await count('.poem .w.other')) === 2 && (await text('#bravo')).includes('2 mots dits autrement') && (await count('#bravo .stars .off')) >= 1, `${tag} mot remplacé et dernier mot faux : 2 « dits autrement », la séance finit`);
+
       // Élision : le souffleur donne « l’o… » pour « l’odeur »
       await page.click('#go');
       await listening();
@@ -229,6 +236,34 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
       await page.waitForFunction(() => !document.querySelector('#resume').hidden, null, { timeout: 10000 });
       check((await text('#status')).includes('sans Internet'), `${tag} rien reçu hors ligne : ${await text('#status')}`);
       await page.click('#stop');
+
+      // Étape 2 : pas d'aide sur un mot visible (« Tenait »)
+      await page.click('#step-trous');
+      await page.click('#go');
+      await listening();
+      await say(pw[0]);
+      await page.waitForTimeout(1200);
+      check((await text('#bubble')) === '', `${tag} étape 2 : pas de souffleur sur un mot visible`);
+      await page.click('#stop');
+      // Connecté : carte mode avion, puis retour ; la coupure du réseau ne lance rien en cachette
+      await ctx.setOffline(false);
+      const r0 = await page.evaluate(() => window.__recs.length);
+      await page.click('#go');
+      await page.waitForSelector('#plane:not([hidden])');
+      check(!(await visible('#go')), `${tag} carte mode avion : un seul bouton`);
+      await page.click('#rdBack');
+      await ctx.setOffline(true);
+      await page.waitForTimeout(900);
+      check((await page.evaluate(() => window.__recs.length)) === r0 && (await visible('#library')), `${tag} retour pendant la carte mode avion : aucune écoute cachée`);
+      // Mode avion mis pendant que la carte est affichée : la séance démarre toute seule
+      await ctx.setOffline(false);
+      await page.click('.poem-card');
+      await page.click('#go');
+      await page.waitForSelector('#plane:not([hidden])');
+      await ctx.setOffline(true);
+      await listening();
+      check(true, `${tag} coupure d’Internet détectée : la séance démarre sans toucher`);
+      await page.click('#stop');
       await ctx.setOffline(false);
 
       // Deuxième enfant : progrès séparés
@@ -247,7 +282,7 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
       for (const [f, kind] of [[TXT, 'texte'], [DOCX, 'Word'], [PDF, 'PDF']]) {
         await page.click('#addBtn');
         await page.setInputFiles('#edFile', f);
-        await page.waitForFunction(() => /Fichier lu|n’arrive|aucun/.test(document.querySelector('#edFileMsg').textContent), null, { timeout: 15000 });
+        await page.waitForFunction(() => /Vérifie|n’arrive|aucun|ancien/.test(document.querySelector('#edFileMsg').textContent), null, { timeout: 15000 });
         const got = await page.evaluate(() => ({ t: edTitle.value, a: edAuthor.value, x: edText.value, m: edFileMsg.textContent }));
         const want = INV.verses.map((s) => s.join('\n')).join('\n\n');
         check(got.t === INV.title && got.a === INV.author && got.x === want, `${tag} import ${kind} : titre, auteur, 5 vers, 2 strophes${got.x === want ? '' : ' — ' + JSON.stringify(got)}`);
@@ -263,6 +298,28 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
       await say('les trois petits chats du voisin dorment au soleil du matin l\'un sur le mur l\'autre au jardin et le dernier tout près du pain rêve à la souris de demain');
       await page.waitForSelector('#bravo:not([hidden])');
       check((await text('#bravo')).includes('Bravo'), `${tag} « 3 » du texte dit « trois » : reconnu`);
+      await ctx.setOffline(false);
+
+      // Fichier sans titre (premier vers sans ponctuation) et ligne « * * * » : rien n'est retiré, l'étoile n'est pas à dire
+      await page.click('#rdBack');
+      await page.click('#addBtn');
+      const T2 = path.join(tmp, 'pluie.txt');
+      fs.writeFileSync(T2, 'Il pleut il pleut\nLes escargots sortent\nEt les fleurs aussi\n* * *\nLe ciel est gris\nLe soleil dort\n');
+      await page.setInputFiles('#edFile', T2);
+      await page.waitForFunction(() => /Vérifie/.test(document.querySelector('#edFileMsg').textContent));
+      check((await page.$eval('#edTitle', (n) => n.value)) === '' && (await page.$eval('#edText', (n) => n.value)).startsWith('Il pleut il pleut'), `${tag} premier vers sans ponctuation : pas pris pour un titre`);
+      await page.fill('#edTitle', 'Pluie');
+      await page.click('#edSave');
+      check((await count('.poem .deco')) === 1 && (await count('.poem .w')) === 18, `${tag} ligne « * * * » affichée, pas à dire (${await count('.poem .w')} mots)`);
+      await page.click('#step-coeur');
+      await ctx.setOffline(true);
+      await page.click('#go');
+      await listening();
+      await say('il pleut il pleut les escargots sortent et les fleurs aussi');
+      await page.waitForFunction(() => document.querySelector('#bubble').textContent.includes('Ça commence'));
+      check((await text('#bubble')).includes('« L… »'), `${tag} pause entre strophes : le souffleur passe « * * * » et donne « L… »`);
+      await say('il pleut il pleut les escargots sortent et les fleurs aussi le ciel est gris le soleil dort');
+      await page.waitForSelector('#bravo:not([hidden])');
       await ctx.setOffline(false);
 
       // Pour les parents : rapport sans aucun mot, réglage du mode avion
@@ -301,15 +358,23 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
     const lib = await text('#list');
     check(lib.includes('Par cœur') && (first ? lib.includes(INV.title) : true), `${tag} progrès gardés après rechargement`);
     if (first) {
-      await page.click('.poem-card:nth-child(2)');
-      await page.click('#delBtn');
-      check(!(await text('#list')).includes(INV.title), `${tag} suppression d’une poésie`);
       await page.click('#libParents');
+      await page.click('#poemAdmin .kid-row:nth-child(2) button');
+      check(!(await text('#poemAdmin')).includes(INV.title), `${tag} parents : suppression d’une poésie`);
       await page.click('#kidAdmin .kid-row:last-child button:first-of-type');
       check((await text('#kidAdmin')).includes('Zoé'), `${tag} parents : enfant renommé`);
       await page.click('#kidAdmin .kid-row:last-child button:last-of-type');
       check(!(await text('#kidAdmin')).includes('Zoé'), `${tag} parents : enfant supprimé`);
       await page.click('#paBack');
+    }
+    if (first) {
+      await page.evaluate(() => navigator.serviceWorker.ready);
+      await ctx.setOffline(true);
+      await page.reload();
+      check(await page.evaluate(() => !document.querySelector('#who').hidden || !document.querySelector('#library').hidden), `${tag} hors ligne : la page s’ouvre depuis la copie locale`);
+      check((await page.evaluate(() => netState())) === 'hors ligne', `${tag} hors ligne : la vérification n’est jamais servie par la copie locale`);
+      await ctx.setOffline(false);
+      await page.reload();
     }
     await page.screenshot({ path: `${shots}/${scheme}-${width}-bibliotheque.png` });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
@@ -333,7 +398,7 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
     await page.reload();
     const lib = await page.$eval('#list', (n) => n.textContent);
     const st = await page.evaluate(() => ({ old: localStorage.getItem('poesies-v1'), v2: JSON.parse(localStorage.getItem('poesies-v2')) }));
-    check((await page.$eval('#libTitle', (n) => n.textContent)) === 'Les poésies de Enfant 1' && lib.includes('Par cœur') && lib.includes('Ma poésie'), '[reprise 0.1.0] historique et poésies repris pour « Enfant 1 »');
+    check((await page.$eval('#libTitle', (n) => n.textContent)) === 'Les poésies d’Enfant 1' && lib.includes('Par cœur') && lib.includes('Ma poésie'), '[reprise 0.1.0] historique et poésies repris pour « Enfant 1 »');
     check(st.old === null && st.v2.poems[0].text.startsWith('Maître corbeau'), '[reprise 0.1.0] ancienne mémoire effacée, exemple mis à jour');
     await ctx.close();
   }

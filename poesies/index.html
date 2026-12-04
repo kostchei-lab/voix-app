@@ -61,7 +61,8 @@ button:disabled { opacity: .45; }
 .poem .w { border-radius: 6px; padding: 0 1px; transition: color .2s; }
 .poem .w.done { color: var(--ok); }
 .poem .w.approx { color: var(--approx); }
-.poem .w.skip { color: var(--skip); text-decoration: underline dotted; }
+.poem .w.skip, .poem .w.other { color: var(--skip); text-decoration: underline dotted; }
+.poem .l.deco { color: var(--muted); }
 .poem .w.hinted.done, .poem .w.hinted.approx { color: var(--hint); }
 .poem .w.mask { color: transparent; border-bottom: 3px solid var(--blank); }
 .poem .w.next { outline: 3px solid var(--accent); outline-offset: 1px; }
@@ -90,6 +91,7 @@ ol { padding-left: 1.3em; margin: 6px 0; } li { margin: 6px 0; }
 </head>
 <body>
 <main>
+  <p class="small warn" id="homeWarn" hidden>Pour les parents : ajoute d’abord cette page à l’écran d’accueil (Partager › « Sur l’écran d’accueil »), puis utilise toujours l’icône. Ce qui est fait ici, dans Safari, peut ne pas s’y retrouver.</p>
   <!-- Qui récite ? -->
   <section id="who" hidden>
     <h1 id="whoTitle">Qui récite ?</h1>
@@ -139,6 +141,7 @@ ol { padding-left: 1.3em; margin: 6px 0; } li { margin: 6px 0; }
     <p class="muted" id="rdAuthor"></p>
     <div class="steps" id="steps" role="group" aria-label="Étape"></div>
     <p class="small" id="stepHelp"></p>
+    <p class="small warn" id="noPlane" hidden>Mode avion non demandé : la voix peut partir chez Apple.</p>
     <div class="row" id="controls">
       <button class="primary big" id="go">Je commence</button>
       <button class="big" id="stop" hidden>J’arrête</button>
@@ -147,7 +150,7 @@ ol { padding-left: 1.3em; margin: 6px 0; } li { margin: 6px 0; }
     <div class="card plane" id="plane" hidden>
       <h2>Mode avion, s’il te plaît</h2>
       <p>Pour que ta voix reste sur l’iPad, demande à un grand de mettre le <strong>mode avion</strong> et de <strong>couper le Wi-Fi</strong>.</p>
-      <p class="small">Centre de contrôle : glisser vers le bas depuis le coin en haut à droite de l’écran, puis toucher l’avion et le Wi-Fi.</p>
+      <p class="small">Centre de contrôle (glisser vers le bas depuis le coin en haut à droite de l’écran) : toucher l’avion. Si le Wi-Fi est encore allumé (bleu), le toucher aussi. La séance démarre toute seule dès que l’iPad est coupé d’Internet.</p>
       <p class="warn" id="planeMsg"></p>
       <div class="row"><button class="primary big" id="planeOk">C’est fait</button></div>
     </div>
@@ -159,9 +162,8 @@ ol { padding-left: 1.3em; margin: 6px 0; } li { margin: 6px 0; }
       <span><span class="ok">vert</span> : dit</span>
       <span><span class="ap">violet</span> : presque</span>
       <span><span class="hi">bleu</span> : soufflé</span>
-      <span><span class="sk">orange</span> : sauté</span>
+      <span><span class="sk">orange</span> : sauté ou dit autrement</span>
     </div>
-    <div class="row"><button class="link" id="delBtn">Supprimer cette poésie</button></div>
   </section>
 
   <!-- Pour les parents -->
@@ -181,7 +183,7 @@ ol { padding-left: 1.3em; margin: 6px 0; } li { margin: 6px 0; }
         <li>Avec Internet : ouvrir cette page dans Safari, puis Partager › « Sur l’écran d’accueil ». Ouvrir « Poésies » depuis l’icône une première fois : la page se garde alors sur l’iPad. Ensuite, toujours passer par l’icône.</li>
         <li>Mettre le mode avion et couper le Wi-Fi, puis rouvrir « Poésies » depuis l’icône.</li>
         <li>Choisir l’enfant, puis « Le Corbeau et le Renard » ou une poésie qu’il connaît. Faire l’étape 1, puis l’étape 3.</li>
-        <li>Pendant la séance, compter les bips de l’iPad.</li>
+        <li>Pendant l’essai, désactiver le verrouillage automatique de l’écran (sinon l’écoute s’arrête quand l’écran s’éteint). Compter les bips de l’iPad.</li>
         <li>Revenir ici, copier le rapport ci-dessous et le coller à Claude, avec le nombre de bips et ce qui a coincé.</li>
       </ol>
     </div>
@@ -195,6 +197,10 @@ ol { padding-left: 1.3em; margin: 6px 0; } li { margin: 6px 0; }
       <h2>Enfants</h2>
       <div id="kidAdmin"></div>
     </div>
+    <div class="card">
+      <h2>Poésies</h2>
+      <div id="poemAdmin"></div>
+    </div>
     <p class="small" id="version"></p>
   </section>
 </main>
@@ -205,7 +211,8 @@ const VERSION = '0.2.0';
 // ---------- Réglages (choix de conception ; les tests les raccourcissent par window.__TIMING) ----------
 // blanc avant la 1re aide ; entre deux aides ; en plus avant le tout premier mot ; plus rien entendu → pause ;
 // délai d'attente de la vérification du réseau ; vérification du réseau pendant la séance.
-const T = Object.assign({ stall: 3000, step: 2500, first: 1500, deaf: 15000, ping: 2500, recheck: 15000 }, window.__TIMING || {});
+// silence après un dernier mot mal compris (la séance finit) ; nouvelle vérification pendant que la carte « Mode avion » est affichée.
+const T = Object.assign({ stall: 3000, step: 2500, first: 1500, deaf: 15000, ping: 2500, recheck: 15000, lastWord: 1500, planePoll: 2000 }, window.__TIMING || {});
 const WINDOW = 45; // mots suivis à la fois à partir du dernier passage arrêté (on peut sauter quelques vers)
 const KEEP = 8;    // derniers mots reconnus qui restent révisables (la dictée corrige ses résultats provisoires)
 const STEPS = [
@@ -484,7 +491,7 @@ function withResolvers() { let resolve, reject; const promise = new this((a, b) 
 async function readPdf(file) {
   if (!Promise.withResolvers) Promise.withResolvers = withResolvers; // iOS d'avant 17.4
   const pdfjs = await import('../repetition/lib/pdf.min.js');
-  pdfjs.GlobalWorkerOptions.workerSrc = new URL('../repetition/lib/pdf.worker.shim.js', location.href).href;
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('pdf-worker.js', location.href).href;
   const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
   const pages = [];
   for (let k = 1; k <= pdf.numPages; k++) {
@@ -549,7 +556,8 @@ function guessParts(raw) {
   let title = '', author = '';
   const isAuthor = (l) => !!l && RE_AUTHOR.test(l) && l.split(/\s+/).length <= 6;
   const verses = () => ls.filter(Boolean).length;
-  if (ls.length && ls[0].length <= 60 && !/[.,;:…]$/.test(ls[0]) && verses() >= 4) {
+  // (un premier vers sans ponctuation n'est pas un titre : il faut une ligne vide ou l'auteur juste après)
+  if (ls.length > 1 && ls[0].length <= 60 && !/[.,;:…]$/.test(ls[0]) && verses() >= 5 && (ls[1] === '' || isAuthor(ls[1]))) {
     title = ls.shift().replace(/^[«"“]\s*|\s*[»"”]$/g, '');
     while (ls.length && ls[0] === '') ls.shift();
     if (isAuthor(ls[0])) { author = ls.shift().match(RE_AUTHOR)[1]; while (ls.length && ls[0] === '') ls.shift(); }
@@ -643,7 +651,8 @@ $('whoParents').addEventListener('click', () => openParents('who'));
 // ---------- Bibliothèque ----------
 function openLibrary() {
   if (!kidOf()) { openWho(); return; }
-  $('libTitle').textContent = `Les poésies de ${kidOf().name}`;
+  const nm = kidOf().name;
+  $('libTitle').textContent = `Les poésies ${/^[aeiouyàâäéèêëîïôöùûüœ]/i.test(nm) ? 'd’' : 'de '}${nm}`;
   renderList();
   show('library');
 }
@@ -682,17 +691,18 @@ $('edFile').addEventListener('change', async () => {
   try {
     let t;
     if (name.endsWith('.pdf') || f.type === 'application/pdf') t = await readPdf(f);
-    else if (name.endsWith('.docx')) t = await readDocx(f);
+    else if (name.endsWith('.docx')) { if (typeof DecompressionStream === 'undefined') throw new Error('vieux'); t = await readDocx(f); }
     else if (name.endsWith('.doc')) throw new Error('doc');
     else t = await readTextFile(f);
-    const g = guessParts(t);
+    // titre déjà écrit par le parent : on ne devine rien, on ne retire rien
+    const g = $('edTitle').value.trim() ? { title: '', author: '', text: cleanPoem(t) } : guessParts(t);
     if (!g.text) throw new Error('vide');
-    if (g.title && !$('edTitle').value.trim()) $('edTitle').value = g.title;
+    if (g.title) $('edTitle').value = g.title;
     if (g.author && !$('edAuthor').value.trim()) $('edAuthor').value = g.author;
     $('edText').value = g.text;
-    $('edFileMsg').textContent = 'Fichier lu. Vérifie le titre, l’auteur et le texte : un vers par ligne.';
+    $('edFileMsg').textContent = (g.title ? `Titre trouvé : « ${g.title} » (retiré du texte). ` : '') + (g.author ? `Auteur trouvé : ${g.author}. ` : '') + 'Vérifie le texte : un vers par ligne.';
   } catch (e) {
-    $('edFileMsg').textContent = e.message === 'doc' ? 'Ancien format Word (.doc) : enregistre-le en .docx ou en PDF, ou copie-colle le texte.'
+    $('edFileMsg').textContent = e.message === 'vieux' ? 'Cet iPad est trop ancien pour lire ce fichier : copie-colle le texte.' : e.message === 'doc' ? 'Ancien format Word (.doc) : enregistre-le en .docx ou en PDF, ou copie-colle le texte.'
       : e.message === 'vide' ? 'Je n’ai trouvé aucun texte dans ce fichier (un PDF fait d’images ne se lit pas). Copie-colle le texte.'
         : name.endsWith('.pdf') && navigator.onLine === false ? 'Je n’arrive pas à lire ce PDF sans Internet. Réessaie avec Internet, ou copie-colle le texte.'
           : 'Je n’arrive pas à lire ce fichier. Copie-colle le texte.';
@@ -717,12 +727,13 @@ function openPoem(id) {
   if (!poem) return;
   $('rdTitle').textContent = poem.title;
   $('rdAuthor').textContent = poem.author || '';
-  lines = poem.text.split('\n').map((l) => (l.trim() ? displayWords(l) : null));
+  // ligne vide : blanc entre strophes ; ligne sans mot (« * * * ») : affichée, jamais à dire
+  lines = poem.text.split('\n').map((l) => (!l.trim() ? null : norm(l) ? displayWords(l) : { deco: l.trim() }));
   words = [];
-  lines.forEach((l, li) => { if (l) l.forEach((w) => words.push({ w, li })); });
+  lines.forEach((l, li) => { if (Array.isArray(l)) l.forEach((w) => words.push({ w, li })); });
   exp = words.map((x) => word(x.w.replace(/^[«»"“”(\[—–\s]+/, '').replace(/[«»"“”)\].,;:!?…—–\s]+$/, '')));
-  const done = new Set(histOf(poem.id).map((x) => x.step));
-  step = done.has('trous') ? 'coeur' : done.has('lire') ? 'trous' : 'lire';
+  // étape suivante seulement après 2 étoiles (comme le bouton « Étape suivante »)
+  step = best(poem.id, 'trous') >= 2 || best(poem.id, 'coeur') != null ? 'coeur' : best(poem.id, 'lire') >= 2 || best(poem.id, 'trous') != null ? 'trous' : 'lire';
   resetView();
   show('reader');
 }
@@ -754,12 +765,14 @@ function paintPoem(st) {
   let i = 0;
   for (const l of lines) {
     if (!l) { box.append(el('span', 'gap')); continue; }
+    if (l.deco) { box.append(el('span', 'l deco', l.deco)); continue; }
     const line = el('span', 'l');
     l.forEach((w, k) => {
       const idx = i++;
       let cls = 'w';
       const said = st && idx < st.pos;
       if (said && st.skipped.has(idx)) cls += ' skip';
+      else if (said && st.other && st.other.has(idx)) cls += ' other';
       else if (said && st.approx.has(idx)) cls += ' approx';
       else if (said) cls += ' done';
       if (st && st.hinted.has(idx)) cls += ' hinted';
@@ -772,6 +785,8 @@ function paintPoem(st) {
   }
 }
 function resetView() {
+  pending = null;
+  $('noPlane').hidden = !!db.plane;
   $('bravo').hidden = true;
   $('plane').hidden = true;
   $('bubble').textContent = '';
@@ -781,16 +796,7 @@ function resetView() {
   renderSteps();
   paintPoem(null);
 }
-$('rdBack').addEventListener('click', () => { if (session) session.end(false); openLibrary(); });
-$('delBtn').addEventListener('click', () => {
-  if (!poem || session) return;
-  if (!confirm(`Supprimer « ${poem.title} » de cet iPad (pour tous les enfants) ?`)) return;
-  const id = poem.id;
-  db.poems = db.poems.filter((p) => p.id !== id);
-  db.hist = db.hist.filter((h) => h.poem !== id);
-  save();
-  openLibrary();
-});
+$('rdBack').addEventListener('click', () => { pending = null; if (session) session.end(false); openLibrary(); });
 
 // ---------- Mode avion ----------
 // Une page ne sait pas si le mode avion est mis ; elle vérifie qu'elle n'atteint plus le site (le Wi-Fi peut rester allumé
@@ -807,19 +813,25 @@ async function netState() {
   } finally { clearTimeout(timer); }
 }
 let pending = null; // ce qu'il faut lancer une fois le mode avion mis
+let planeTimer = null;
 async function checked(action) {
+  clearTimeout(planeTimer);
   if (!db.plane) { action('non vérifiée'); return; }
+  const p0 = poem, k0 = db.kid;
   pending = action;
   $('go').disabled = $('resume').disabled = $('planeOk').disabled = true;
   if ($('plane').hidden) $('status').textContent = 'Je vérifie le mode avion…';
   const s = await netState();
   $('go').disabled = $('resume').disabled = $('planeOk').disabled = false;
-  if (pending !== action) return;
+  // annulée entre-temps (retour, autre poésie, autre étape, autre enfant) : on ne lance rien
+  if (pending !== action || $('reader').hidden || poem !== p0 || db.kid !== k0) return;
   if (s === 'hors ligne') { pending = null; $('plane').hidden = true; $('status').textContent = ''; action(s); return; }
   $('status').textContent = '';
   $('go').hidden = true; $('resume').hidden = true; // un seul bouton : « C'est fait »
   $('plane').hidden = false;
-  $('planeMsg').textContent = s === 'lent' ? 'Internet répond encore, lentement. Coupe aussi le Wi-Fi.' : 'L’iPad est encore connecté à Internet. Mets le mode avion et coupe aussi le Wi-Fi.';
+  const d = new Date(), hh = `${d.getHours()} h ${String(d.getMinutes()).padStart(2, '0')}`;
+  $('planeMsg').textContent = (s === 'lent' ? 'Internet répond encore, lentement.' : 'L’iPad est encore connecté à Internet.') + ` (vérifié à ${hh})`;
+  planeTimer = setTimeout(() => { if (pending === action && !$('plane').hidden) checked(action); }, T.planePoll);
   $('plane').scrollIntoView({ block: 'nearest' });
 }
 $('planeOk').addEventListener('click', () => { if (pending) checked(pending); });
@@ -851,13 +863,15 @@ const secs = (st) => ((now() - st.t0) / 1000).toFixed(1);
 $('go').addEventListener('click', () => { $('bubble').textContent = ''; $('bravo').hidden = true; checked(startSession); });
 $('stop').addEventListener('click', () => { if (session) finish(session, false); });
 function startSession(net0) {
+  if (session) finish(session, false); // jamais deux écoutes à la fois
   if (!API) { $('status').textContent = 'Ce navigateur ne sait pas écouter : ouvre la page dans Safari.'; return; }
   const st = {
     t0: now(), date: new Date(), active: true, rec: null, recs: 0, ends: 0, relaunch: [], errors: [], pauses: [], cuts: [], net: [],
     resets: 0, dups: 0, dupSeen: false, base: '', finals: '', interim: '', anchor: 0, C: 0, pos: 0,
     skipped: new Set(), approx: new Map(), cSkipped: [], cApprox: new Map(), hinted: new Set(), hints: 0,
     openAt: 0, firstOpen: null, firstWord: null, lastAt: 0, readyAt: 0, waitOpen: true, hintLevel: 0,
-    timer: null, netTimer: null, net0, wake: null, error: null,
+    timer: null, netTimer: null, net0, wake: null, error: null, other: new Set(), extra: 0,
+    kid: db.kid, poemId: poem.id, step, // fixés au début : la fin s'enregistre pour eux
   };
   session = st;
   st.end = (finished) => finish(st, finished);
@@ -865,12 +879,19 @@ function startSession(net0) {
   $('go').hidden = true; $('stop').hidden = false; $('resume').hidden = true;
   $('status').textContent = 'Je prépare mes oreilles…';
   renderSteps();
-  try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { st.wake = w; }).catch(() => {}); } catch (e) { /* rien */ }
+  keepAwake(st);
   startRec(st);
   paintPoem(st);
   tick(st);
   watchNet(st);
 }
+function keepAwake(st) {
+  try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { st.wake = w; }).catch(() => {}); } catch (e) { /* rien */ }
+}
+// Écran éteint ou page cachée : Safari n'écoute plus ; on s'arrête proprement plutôt que d'accuser le micro.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && session && session.active) pause(session, 'L’écoute s’est arrêtée pendant que l’écran était éteint. Touche « Je continue ».', 'page cachée');
+});
 function heardWords(st) { return tokens(spellNumbers(st.base + ' ' + st.finals + ' ' + st.interim)).map(word); }
 function startRec(st) {
   const rec = new API();
@@ -920,6 +941,7 @@ function startRec(st) {
     if (st.rec !== rec || !st.active) return;
     st.ends++;
     const err = st.error;
+    if (err === 'not-allowed' && st.firstOpen !== null) { pause(st, 'L’écoute s’est arrêtée. Touche « Je continue ».', 'refus après écoute'); return; }
     if (err === 'not-allowed' || err === 'service-not-allowed') {
       pause(st, 'L’iPad n’a pas le droit d’écouter. Demande à un grand d’autoriser le micro pour Safari.', 'refus'); return;
     }
@@ -952,6 +974,7 @@ function update(st) {
     const r = track(exp.slice(st.C, Math.min(exp.length, st.C + WINDOW)), all.slice(st.anchor));
     const pos = st.C + r.pos;
     if (pos > st.pos) {
+      st.posAt = t;
       st.hintLevel = 0;
       $('bubble').textContent = '';
       $('status').textContent = 'Continue !';
@@ -959,8 +982,13 @@ function update(st) {
     // l'alignement le plus récent fait foi, sauf s'il recule (résultat provisoire revu à la baisse)
     if (pos < st.pos) break;
     st.pos = pos;
+    st.extra = all.length - st.anchor - r.used; // mots entendus après le dernier mot reconnu
     st.skipped = new Set([...st.cSkipped, ...r.skipped.map((k) => k + st.C)]);
-    st.approx = new Map([...st.cApprox, ...[...r.approx].map(([k, v]) => [k + st.C, v])]);
+    // presque (une ou deux lettres d'écart) d'un côté ; dit autrement (mot différent) de l'autre, compté comme une aide
+    st.approx = new Map(); st.other = new Set();
+    for (const [k, v] of [...st.cApprox, ...[...r.approx].map(([k, v]) => [k + st.C, v])]) {
+      if (same(exp[k], word(v))) st.approx.set(k, v); else st.other.add(k);
+    }
     const K = r.pos - KEEP;
     if (K < 12 || r.rowJ[K] == null) break;
     for (const k of r.skipped) if (k < K) st.cSkipped.push(k + st.C);
@@ -980,12 +1008,18 @@ function hintTarget(st) {
 function tick(st) {
   if (!st.active) return;
   const t = now();
-  if (st.openAt && step !== 'lire') {
+  // dernier mot jamais reconnu (nom propre écrit autrement…) : un mot entendu à sa place, puis un silence → fini
+  if (st.pos === exp.length - 1 && st.extra > 0 && st.lastAt && t - st.lastAt > T.lastWord) {
+    st.other.add(st.pos); st.pos = exp.length; paintPoem(st); finish(st, true); return;
+  }
+  // étape 2 : on ne souffle que les mots cachés
+  if (st.openAt && step !== 'lire' && (step === 'coeur' || masked(st.pos))) {
     const idle = t - Math.max(st.lastAt, st.readyAt);
     const wait = T.stall + st.hintLevel * T.step + (st.lastAt || st.pos ? 0 : T.first);
     if (st.pos < exp.length && st.hintLevel < 3 && idle > wait) {
       st.hintLevel++;
       const { target, ids } = hintTarget(st);
+      if (!target) { st.timer = setTimeout(() => tick(st), 200); return; }
       let shown;
       if (st.hintLevel === 1) shown = target.slice(0, /^[a-zà-ÿ]{1,3}[’']/i.test(target) ? target.search(/[’']/) + 2 : 1);
       else if (st.hintLevel === 2) shown = target.slice(0, Math.max(2, Math.ceil(target.length / 2)));
@@ -1000,7 +1034,7 @@ function tick(st) {
   if (st.openAt && t - Math.max(st.lastAt, st.readyAt) > T.deaf + st.hintLevel * T.step) {
     const none = st.firstWord === null && st.net0 === 'hors ligne';
     pause(st, none ? 'Je n’entends rien. Si tu as parlé, l’iPad ne sait peut-être pas écouter sans Internet : demande à un grand.'
-      : 'Je n’entends plus rien. Quand tu es prêt, touche « Je continue ».', none ? 'rien reçu' : 'silence');
+      : 'Je n’entends plus rien. Quand tu veux, touche « Je continue ».', none ? 'rien reçu' : 'silence');
     return;
   }
   st.timer = setTimeout(() => tick(st), 200);
@@ -1026,6 +1060,7 @@ $('resume').addEventListener('click', () => {
     if (session !== st || st.active) return;
     st.active = true; st.error = null; st.cuts = []; st.openAt = 0; st.lastAt = 0; st.hintLevel = 0; st.waitOpen = true;
     st.readyAt = now();
+    keepAwake(st);
     $('resume').hidden = true;
     $('status').textContent = 'Je prépare mes oreilles…';
     startRec(st);
@@ -1047,19 +1082,20 @@ function finish(st, finished) {
   $('go').textContent = 'Recommencer';
   $('bubble').textContent = '';
   const dur = Math.round((now() - st.t0) / 1000);
-  const help = st.hints + st.skipped.size;
+  const help = st.hints + st.skipped.size + st.other.size;
   const stars = help === 0 ? 3 : help <= 2 ? 2 : 1;
   logSession(st, finished, stars, dur);
   if (!finished) { $('status').textContent = ''; renderSteps(); paintPoem(st); return; }
-  db.hist.push({ kid: db.kid, poem: poem.id, date: new Date().toISOString(), step, stars, hints: st.hints, skipped: st.skipped.size, approx: st.approx.size, dur });
+  db.hist.push({ kid: st.kid, poem: st.poemId, date: new Date().toISOString(), step: st.step, stars, hints: st.hints, skipped: st.skipped.size, other: st.other.size, approx: st.approx.size, dur });
   save();
   $('status').textContent = '';
   const b = $('bravo');
   b.replaceChildren();
-  const h = el('h2', '', stars === 3 ? 'Bravo, sans aucune aide !' : stars === 2 ? 'Très bien !' : 'Tu es allé jusqu’au bout !');
+  const h = el('h2', '', stars === 3 ? 'Bravo, sans aucune aide !' : stars === 2 ? 'Très bien !' : 'Tu as dit toute la poésie !');
   const bits = [];
   bits.push(st.hints ? `${st.hints} mot${st.hints > 1 ? 's' : ''} soufflé${st.hints > 1 ? 's' : ''}` : 'aucun mot soufflé');
   bits.push(st.skipped.size ? `${st.skipped.size} mot${st.skipped.size > 1 ? 's' : ''} sauté${st.skipped.size > 1 ? 's' : ''} (en orange)` : 'aucun mot sauté');
+  if (st.other.size) bits.push(`${st.other.size} mot${st.other.size > 1 ? 's' : ''} dit${st.other.size > 1 ? 's' : ''} autrement (en orange)`);
   b.append(starsEl(stars), h, el('p', '', bits.join(', ') + `, en ${dur} s.`));
   const idx = STEPS.findIndex((s) => s.key === step);
   if (stars >= 2 && idx < STEPS.length - 1) {
@@ -1089,9 +1125,9 @@ function logSession(st, finished, stars, dur) {
   const pad = (n) => String(n).padStart(2, '0');
   const entry = {
     v: VERSION, when: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
-    dev: device(), home: standalone, kid: db.kids.findIndex((k) => k.id === db.kid) + 1, step,
+    dev: device(), home: standalone, kid: db.kids.findIndex((k) => k.id === st.kid) + 1, step: st.step,
     n: exp.length, verses: lines.filter(Boolean).length, said: Math.min(st.pos, exp.length), fin: finished, stars: finished ? stars : null,
-    hints: st.hints, skipped: st.skipped.size, approx: st.approx.size, dur,
+    hints: st.hints, skipped: st.skipped.size, other: st.other.size, approx: st.approx.size, dur,
     open: st.firstOpen, first: st.firstWord, recs: st.recs, ends: st.ends, relaunch: st.relaunch.slice(0, 30), errors: st.errors.slice(0, 30),
     resets: st.resets, dups: st.dups, pauses: st.pauses.slice(0, 30), plane: db.plane, net0: st.net0, net1: null, net: st.net.slice(0, 10),
   };
@@ -1108,7 +1144,7 @@ function reportText() {
   db.log.forEach((e, i) => {
     out.push('');
     out.push(`Séance ${i + 1} : ${e.when}, ${e.dev}, écran d’accueil ${e.home ? 'oui' : 'non'}, page ${e.v}, enfant ${e.kid}, étape « ${STEPN[e.step] || e.step} », ${e.n} mots, ${e.verses} vers`);
-    out.push(`  fin : ${e.fin ? 'oui' : 'non (arrêtée)'} ; mots atteints ${e.said}/${e.n}, soufflés ${e.hints}, sautés ${e.skipped}, presque ${e.approx}${e.stars ? `, ${e.stars} étoile(s)` : ''} ; durée ${e.dur} s`);
+    out.push(`  fin : ${e.fin ? 'oui' : 'non (arrêtée)'} ; mots atteints ${e.said}/${e.n}, soufflés ${e.hints}, sautés ${e.skipped}, dits autrement ${e.other || 0}, presque ${e.approx}${e.stars ? `, ${e.stars} étoile(s)` : ''} ; durée ${e.dur} s`);
     out.push(`  écoute : ouverte en ${fr(e.open)} s, 1er mot reçu après ${fr(e.first)} s ; ouvertures ${e.recs}, fins ${e.ends}, relances à ${e.relaunch.length ? e.relaunch.map(fr).join(', ') + ' s' : 'aucune'}`);
     out.push(`  erreurs : ${e.errors.length ? e.errors.map(fr).join(' ; ') : 'aucune'} ; doublons ${e.dups}, listes reparties de zéro ${e.resets}`);
     out.push(`  pauses : ${e.pauses.length ? e.pauses.map(fr).join(' ; ') : 'aucune'}`);
@@ -1137,11 +1173,19 @@ $('clearReport').addEventListener('click', () => {
 
 // ---------- Pour les parents ----------
 let parentsFrom = 'who';
+// Porte pour les grands : un calcul hors de portée d'un enfant de 7 à 10 ans.
+function parentGate() {
+  const a = 11 + Math.floor(Math.random() * 9), b = 11 + Math.floor(Math.random() * 9);
+  const r = prompt(`Pour les parents : combien font ${a} × ${b} ?`);
+  return r !== null && Number(r.replace(/\s/g, '')) === a * b;
+}
 function openParents(from) {
+  if (!parentGate()) return;
   parentsFrom = from;
   $('planeOpt').checked = !!db.plane;
   renderPlaneInfo();
   renderKidAdmin();
+  renderPoemAdmin();
   $('version').textContent = `Poésies ${VERSION}`;
   $('reportMsg').textContent = '';
   show('parents');
@@ -1180,9 +1224,32 @@ function renderKidAdmin() {
 }
 $('paBack').addEventListener('click', () => { if (parentsFrom === 'library' && kidOf()) openLibrary(); else openWho(); });
 
+function renderPoemAdmin() {
+  const box = $('poemAdmin');
+  box.replaceChildren();
+  if (!db.poems.length) { box.append(el('p', 'small', 'Aucune poésie.')); return; }
+  for (const p of db.poems) {
+    const row = el('div', 'kid-row');
+    const del = el('button', 'link', 'Supprimer');
+    del.addEventListener('click', () => {
+      if (!confirm(`Supprimer « ${p.title} » de cet iPad, avec les progrès de tous les enfants ?`)) return;
+      db.poems = db.poems.filter((x) => x !== p);
+      db.hist = db.hist.filter((h) => h.poem !== p.id);
+      save(); renderPoemAdmin();
+    });
+    row.append(el('span', 'nm', p.title), del);
+    box.append(row);
+  }
+}
+
 // ---------- Démarrage ----------
+{
+  const ipad = /iPad/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+  const home = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  $('homeWarn').hidden = !(ipad && !home);
+}
 if (db.kids.length === 1 && kidOf()) openLibrary(); else openWho();
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
