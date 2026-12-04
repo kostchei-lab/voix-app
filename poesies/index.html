@@ -16,24 +16,25 @@
 <style>
 :root {
   --bg: #FBF6EE; --surface: #FFFFFF; --ink: #1F2430; --muted: #6A6F7C; --line: #E3DCCF;
-  --accent: #2F5D8A; --accent-ink: #FFFFFF; --ok: #1E7A4C; --skip: #B5651D; --hint: #2F5D8A;
-  --gold: #E9B21C; --soft: #F2ECE2; --blank: #CFC6B6;
+  --accent: #2F5D8A; --accent-ink: #FFFFFF; --ok: #1E7A4C; --skip: #B5651D; --hint: #2F5D8A; --approx: #7A4BA8;
+  --gold: #E9B21C; --soft: #F2ECE2; --blank: #CFC6B6; --warn: #A3361F;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #14181F; --surface: #1D232C; --ink: #EEF1F5; --muted: #A2A9B5; --line: #333B47;
-    --accent: #7FB2E5; --accent-ink: #0E1520; --ok: #6FD39E; --skip: #F0A766; --hint: #8EC1F2;
-    --gold: #F6C445; --soft: #252C37; --blank: #4A5260; color-scheme: dark; }
+    --accent: #7FB2E5; --accent-ink: #0E1520; --ok: #6FD39E; --skip: #F0A766; --hint: #8EC1F2; --approx: #C9A2F0;
+    --gold: #F6C445; --soft: #252C37; --blank: #4A5260; --warn: #F08A72; color-scheme: dark; }
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--ink); font: 18px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; }
 main { max-width: 760px; margin: 0 auto; padding: max(16px, env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom)); }
-h1 { font-size: 32px; margin: 10px 0 4px; letter-spacing: -0.01em; }
+h1 { font-size: 32px; margin: 10px 0 4px; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 h2 { font-size: 22px; margin: 0 0 8px; }
 p { margin: 6px 0; }
 .muted { color: var(--muted); }
 .small { font-size: 14px; color: var(--muted); }
+.warn { color: var(--warn); font-weight: 650; }
 button { appearance: none; font: inherit; font-weight: 650; border-radius: 999px; padding: 12px 20px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
 button.primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
 button.big { font-size: 26px; padding: 18px 28px; border-radius: 20px; width: 100%; }
@@ -42,9 +43,10 @@ button:disabled { opacity: .45; }
 .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
 .card { background: var(--surface); border: 1px solid var(--line); border-radius: 18px; padding: 16px; margin: 14px 0; }
 .poem-card { display: flex; gap: 12px; align-items: center; width: 100%; text-align: left; border-radius: 18px; padding: 16px; margin: 10px 0; }
-.poem-card .t { font-size: 22px; font-weight: 700; display: block; }
+.poem-card .t { font-size: 22px; font-weight: 700; display: block; overflow-wrap: anywhere; }
 .poem-card .a { font-size: 15px; color: var(--muted); font-weight: 500; display: block; }
 .poem-card .s { margin-left: auto; font-size: 14px; color: var(--muted); font-weight: 500; text-align: right; white-space: nowrap; }
+.kid-card { display: block; width: 100%; font-size: 28px; font-weight: 750; border-radius: 20px; padding: 20px; margin: 10px 0; text-align: left; overflow-wrap: anywhere; }
 .stars { color: var(--gold); letter-spacing: 1px; }
 .stars .off { color: var(--blank); }
 .steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 12px 0; }
@@ -53,42 +55,74 @@ button:disabled { opacity: .45; }
 .steps .d { font-size: 13px; font-weight: 500; color: var(--muted); text-align: center; }
 .steps button[aria-pressed="true"] { border: 3px solid var(--accent); padding: 8px 4px; }
 .status { font-size: 24px; font-weight: 750; min-height: 1.5em; margin: 12px 0 4px; }
-.poem { font-family: Georgia, "Times New Roman", serif; font-size: 27px; line-height: 1.7; padding: 16px 18px; border-radius: 16px; background: var(--soft); }
+.poem { font-family: Georgia, "Times New Roman", serif; font-size: 27px; line-height: 1.7; padding: 16px 18px; border-radius: 16px; background: var(--soft); overflow-wrap: anywhere; }
 .poem .l { display: block; }
+.poem .gap { display: block; height: .7em; }
 .poem .w { border-radius: 6px; padding: 0 1px; transition: color .2s; }
 .poem .w.done { color: var(--ok); }
+.poem .w.approx { color: var(--approx); }
 .poem .w.skip { color: var(--skip); text-decoration: underline dotted; }
-.poem .w.hinted.done { color: var(--hint); }
+.poem .w.hinted.done, .poem .w.hinted.approx { color: var(--hint); }
 .poem .w.mask { color: transparent; border-bottom: 3px solid var(--blank); }
 .poem .w.next { outline: 3px solid var(--accent); outline-offset: 1px; }
 .bubble { font-size: 26px; font-weight: 750; color: var(--accent); min-height: 1.5em; margin: 10px 0; }
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 14px; color: var(--muted); margin-top: 8px; }
-.legend .ok { color: var(--ok); font-weight: 700; } .legend .sk { color: var(--skip); font-weight: 700; } .legend .hi { color: var(--hint); font-weight: 700; }
+.legend .ok { color: var(--ok); font-weight: 700; } .legend .sk { color: var(--skip); font-weight: 700; } .legend .hi { color: var(--hint); font-weight: 700; } .legend .ap { color: var(--approx); font-weight: 700; }
 .bravo { text-align: center; }
 .bravo .stars { font-size: 56px; }
 .bravo h2 { font-size: 30px; }
+.plane { border: 3px solid var(--accent); }
+.plane h2 { font-size: 26px; }
 label { display: block; font-weight: 600; margin-top: 12px; }
 input, textarea { font: inherit; width: 100%; margin-top: 6px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 textarea { min-height: 260px; font-family: Georgia, serif; line-height: 1.5; }
+textarea.report { min-height: 200px; font: 13px/1.45 ui-monospace, Menlo, Consolas, monospace; }
+label.filebtn { display: inline-block; position: relative; overflow: hidden; margin: 0; border: 1px solid var(--line); border-radius: 999px; padding: 12px 20px; font-weight: 650; background: var(--surface); cursor: pointer; }
+label.filebtn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; margin: 0; }
+label.check { display: flex; gap: 12px; align-items: flex-start; }
+label.check input { width: 24px; height: 24px; margin: 2px 0 0; flex: none; }
+ol { padding-left: 1.3em; margin: 6px 0; } li { margin: 6px 0; }
+.kid-row { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; padding: 6px 0; border-bottom: 1px solid var(--line); }
+.kid-row:last-child { border-bottom: 0; }
+.kid-row .nm { font-weight: 700; margin-right: auto; overflow-wrap: anywhere; }
 .back { margin-top: 6px; }
 </style>
 </head>
 <body>
 <main>
+  <!-- Qui récite ? -->
+  <section id="who" hidden>
+    <h1 id="whoTitle">Qui récite ?</h1>
+    <p class="muted" id="whoHelp"></p>
+    <div id="kids"></div>
+    <div class="row"><button id="kidAdd">Ajouter un enfant</button></div>
+    <form class="card" id="kidForm" hidden>
+      <label for="kidName">Prénom</label>
+      <input id="kidName" maxlength="30" autocomplete="off" autocapitalize="words">
+      <div class="row"><button class="primary" type="submit">C’est moi !</button><span class="small" id="kidMsg"></span></div>
+    </form>
+    <div class="row"><button class="link" id="whoParents">Pour les parents</button></div>
+  </section>
+
   <!-- Bibliothèque -->
-  <section id="library">
-    <h1>Mes poésies</h1>
+  <section id="library" hidden>
+    <button class="link back" id="libWho">‹ Changer d’enfant</button>
+    <h1 id="libTitle">Mes poésies</h1>
     <p class="muted">Choisis ta poésie. L’iPad t’écoute la dire et t’aide si tu bloques.</p>
     <div id="list"></div>
-    <div class="row"><button id="addBtn">Ajouter une poésie</button></div>
-    <p class="small">Pour les parents : les poésies et les progrès restent sur cet iPad. Pour reconnaître la voix, Safari peut envoyer le son à Apple.</p>
+    <div class="row"><button id="addBtn">Ajouter une poésie</button><button class="link" id="libParents">Pour les parents</button></div>
   </section>
 
   <!-- Ajout d'une poésie -->
   <section id="editor" hidden>
     <button class="link back" id="edBack">‹ Mes poésies</button>
     <h1>Nouvelle poésie</h1>
-    <p class="muted">Recopie ou colle la poésie, un vers par ligne.</p>
+    <p class="muted">Recopie ou colle la poésie : un vers par ligne, une ligne vide entre deux strophes.</p>
+    <div class="row">
+      <label class="filebtn" id="edFileLabel">Ouvrir un fichier (PDF, Word, texte)<input type="file" id="edFile" accept=".pdf,.docx,.txt,.md,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain"></label>
+    </div>
+    <p class="small">Poésie sur papier : prends-la en photo. Sur beaucoup d’iPad, on peut sélectionner le texte d’une photo (Texte en direct), le copier, puis le coller ici.</p>
+    <p class="small" id="edFileMsg" aria-live="polite"></p>
     <label for="edTitle">Titre</label>
     <input id="edTitle" autocomplete="off">
     <label for="edAuthor">Auteur (facultatif)</label>
@@ -110,173 +144,567 @@ textarea { min-height: 260px; font-family: Georgia, serif; line-height: 1.5; }
       <button class="big" id="stop" hidden>J’arrête</button>
       <button class="primary big" id="resume" hidden>Je continue</button>
     </div>
+    <div class="card plane" id="plane" hidden>
+      <h2>Mode avion, s’il te plaît</h2>
+      <p>Pour que ta voix reste sur l’iPad, demande à un grand de mettre le <strong>mode avion</strong> et de <strong>couper le Wi-Fi</strong>.</p>
+      <p class="small">Centre de contrôle : glisser vers le bas depuis le coin en haut à droite de l’écran, puis toucher l’avion et le Wi-Fi.</p>
+      <p class="warn" id="planeMsg"></p>
+      <div class="row"><button class="primary big" id="planeOk">C’est fait</button></div>
+    </div>
     <div class="status" id="status" aria-live="polite"></div>
     <div class="bubble" id="bubble" aria-live="polite"></div>
     <div class="card bravo" id="bravo" hidden></div>
     <div class="poem" id="poem"></div>
     <div class="legend" id="legend">
       <span><span class="ok">vert</span> : dit</span>
+      <span><span class="ap">violet</span> : presque</span>
       <span><span class="hi">bleu</span> : soufflé</span>
       <span><span class="sk">orange</span> : sauté</span>
     </div>
     <div class="row"><button class="link" id="delBtn">Supprimer cette poésie</button></div>
   </section>
+
+  <!-- Pour les parents -->
+  <section id="parents" hidden>
+    <button class="link back" id="paBack">‹ Retour</button>
+    <h1>Pour les parents</h1>
+    <div class="card">
+      <h2>La voix de l’enfant</h2>
+      <p>Les poésies, les prénoms et les progrès restent dans la mémoire de cette page, sur cet iPad. Rien n’est envoyé par la page.</p>
+      <p>Pour reconnaître la voix, Safari se sert de la reconnaissance vocale d’Apple. Quand l’iPad est connecté à Internet, le son peut partir chez Apple. En mode avion, Wi-Fi coupé, rien ne peut sortir de l’iPad pendant la séance. (Pas vérifié : que l’iPad ne garde rien pour l’envoyer plus tard.)</p>
+      <label class="check"><input type="checkbox" id="planeOpt"> Demander le mode avion avant chaque séance (conseillé)</label>
+      <p class="small" id="planeInfo"></p>
+    </div>
+    <div class="card">
+      <h2>Premier essai</h2>
+      <ol>
+        <li>Avec Internet : ouvrir cette page dans Safari, puis Partager › « Sur l’écran d’accueil ». Ouvrir « Poésies » depuis l’icône une première fois : la page se garde alors sur l’iPad. Ensuite, toujours passer par l’icône.</li>
+        <li>Mettre le mode avion et couper le Wi-Fi, puis rouvrir « Poésies » depuis l’icône.</li>
+        <li>Choisir l’enfant, puis « Le Corbeau et le Renard » ou une poésie qu’il connaît. Faire l’étape 1, puis l’étape 3.</li>
+        <li>Pendant la séance, compter les bips de l’iPad.</li>
+        <li>Revenir ici, copier le rapport ci-dessous et le coller à Claude, avec le nombre de bips et ce qui a coincé.</li>
+      </ol>
+    </div>
+    <div class="card">
+      <h2>Rapport d’essai pour Claude</h2>
+      <p class="small">Des nombres et des temps seulement : ni texte de poésie, ni titre, ni prénom.</p>
+      <textarea class="report" id="report" readonly></textarea>
+      <div class="row"><button class="primary" id="copyReport">Copier le rapport</button><button id="clearReport">Effacer le rapport</button><span class="small" id="reportMsg" aria-live="polite"></span></div>
+    </div>
+    <div class="card">
+      <h2>Enfants</h2>
+      <div id="kidAdmin"></div>
+    </div>
+    <p class="small" id="version"></p>
+  </section>
 </main>
 
 <script>
 'use strict';
-// ---------- Réglages ----------
-const STALL_MS = 3000;   // blanc avant que le souffleur donne la première lettre
-const STEP_MS = 2500;    // puis une lettre de plus
-const FIRST_EXTRA = 1500; // avant le tout premier mot, on attend un peu plus
-const DEAF_MS = 15000;   // plus rien entendu : on arrête d'écouter et on propose « Je continue »
+const VERSION = '0.2.0';
+// ---------- Réglages (choix de conception ; les tests les raccourcissent par window.__TIMING) ----------
+// blanc avant la 1re aide ; entre deux aides ; en plus avant le tout premier mot ; plus rien entendu → pause ;
+// délai d'attente de la vérification du réseau ; vérification du réseau pendant la séance.
+const T = Object.assign({ stall: 3000, step: 2500, first: 1500, deaf: 15000, ping: 2500, recheck: 15000 }, window.__TIMING || {});
+const WINDOW = 45; // mots suivis à la fois à partir du dernier passage arrêté (on peut sauter quelques vers)
+const KEEP = 8;    // derniers mots reconnus qui restent révisables (la dictée corrige ses résultats provisoires)
 const STEPS = [
   { key: 'lire', n: '1. Je lis', d: 'texte affiché', help: 'Lis ta poésie à voix haute. Les mots deviennent verts quand l’iPad les entend.' },
   { key: 'trous', n: '2. Avec des trous', d: 'un mot sur trois caché', help: 'Certains mots sont cachés. Dis toute la poésie : les mots cachés apparaissent quand tu les dis.' },
-  { key: 'coeur', n: '3. Par cœur', d: 'tout est caché', help: 'Tout est caché. Dis ta poésie par cœur. Si tu bloques, le souffleur t’aide : une lettre, puis deux, puis le mot.' },
+  { key: 'coeur', n: '3. Par cœur', d: 'tout est caché', help: 'Tout est caché. Dis ta poésie par cœur. Si tu bloques, le souffleur t’aide : une lettre, puis le début du mot, puis le mot.' },
 ];
-// Exemple : Jean de La Fontaine, Fables, livre I, 2 (1668), domaine public ; orthographe modernisée.
+// Exemple : Jean de La Fontaine, Fables, livre I, 2 (1668), domaine public.
+// Texte de la Pléiade (J.-P. Collinet, 1991, p. 32), tel que le reproduit Wikipédia en français
+// (article « Le Corbeau et le Renard », lu le 4 décembre 2026) ; guillemets à la place du modèle {{citation}}.
 const EXAMPLE = {
   id: 'exemple-corbeau', title: 'Le Corbeau et le Renard', author: 'Jean de La Fontaine', text: [
-    'Maître Corbeau, sur un arbre perché,',
+    'Maître corbeau, sur un arbre perché,',
     'Tenait en son bec un fromage.',
-    'Maître Renard, par l’odeur alléché,',
+    'Maître renard, par l’odeur alléché,',
     'Lui tint à peu près ce langage :',
     '« Hé ! bonjour, Monsieur du Corbeau.',
     'Que vous êtes joli ! que vous me semblez beau !',
     'Sans mentir, si votre ramage',
     'Se rapporte à votre plumage,',
-    'Vous êtes le Phénix des hôtes de ces bois. »',
-    'À ces mots le Corbeau ne se sent pas de joie ;',
+    'Vous êtes le phénix des hôtes de ces bois. »',
+    'À ces mots, le corbeau ne se sent pas de joie ;',
     'Et pour montrer sa belle voix,',
     'Il ouvre un large bec, laisse tomber sa proie.',
-    'Le Renard s’en saisit, et dit : « Mon bon Monsieur,',
+    'Le renard s’en saisit, et dit : « Mon bon monsieur,',
     'Apprenez que tout flatteur',
-    'Vit aux dépens de celui qui l’écoute :',
+    'Vit aux dépens de celui qui l’écoute.',
     'Cette leçon vaut bien un fromage sans doute. »',
-    'Le Corbeau, honteux et confus,',
+    'Le corbeau honteux et confus,',
     'Jura, mais un peu tard, qu’on ne l’y prendrait plus.',
-  ].join('\n'), history: [],
+  ].join('\n'),
 };
 
-// ---------- Mots ----------
+// ---------- Mots (repris de Répétition 0.3.0) ----------
 function norm(w) {
   return w.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/œ/g, 'oe').replace(/æ/g, 'ae').replace(/[^a-z0-9]/g, '');
 }
+// Clé « à l'oreille » : deux mots qui se prononcent pareil ont la même clé (reverrai / reverrez, marche / marches, ce / se).
+function sound(w) {
+  let s = w.toLowerCase().replace(/[éèêë]/g, '1').replace(/ç/g, 's').normalize('NFD').replace(/[̀-ͯ]/g, '')
+    .replace(/œ/g, 'e').replace(/æ/g, 'e').replace(/[^a-z0-9]/g, '');
+  if (s === 'c') return 's'; // c’ / s’
+  // les consonnes d'abord (« ce » comme « se », « ge » comme « je »), puis les fins muettes
+  s = s.replace(/ph/g, 'f').replace(/qu/g, 'k').replace(/c(?=[ei1y])/g, 's').replace(/g(?=[ei1y])/g, 'j').replace(/c/g, 'k');
+  if (s.length <= 3 && /es$/.test(s)) s = s.slice(0, -2) + '1';
+  s = s.replace(/(aient|ais|ait|est|ai|ez|er|et)$/, '1');
+  s = s.replace(/(es|e|s|x|t|d|p)$/, '');
+  s = s.replace(/eau|au/g, 'o').replace(/h/g, '').replace(/y/g, 'i').replace(/(.)\1+/g, '$1');
+  return s;
+}
 function displayWords(text) {
   const out = [];
-  for (const t of text.split(/(?<=[’'\-])|\s+/).filter(Boolean)) {
+  // coupure après une apostrophe ou un trait d'union (sans « lookbehind », pour les iPhone d'avant iOS 16.4)
+  for (const t of text.replace(/([’'\-])(?=\S)/g, '$1\u0001').split(/\u0001|\s+/).filter(Boolean)) {
     if (!norm(t) && out.length) out[out.length - 1] += ' ' + t;
-    else if (!norm(t)) out.push(t); // ponctuation en tête de vers (« ) : collée au mot suivant plus bas
+    else if (!norm(t)) out.push(t);
     else if (out.length && !norm(out[out.length - 1])) out[out.length - 1] += ' ' + t;
     else out.push(t);
   }
   return out;
 }
 function tokens(text) { return text.replace(/[’']/g, '’ ').replace(/-/g, ' ').split(/\s+/).filter((t) => norm(t)); }
+// Abréviations du texte, dites en entier ; élisions familières (« t’es » dit « tu es », « j’suis » dit « je suis »).
+const ABBR = { m: 'monsieur', mm: 'messieurs', mme: 'madame', mmes: 'mesdames', mlle: 'mademoiselle', mlles: 'mesdemoiselles', dr: 'docteur', st: 'saint', ste: 'sainte' };
+const GLUE = { msieur: 'monsieur', ptit: 'petit', ptite: 'petite', ptits: 'petits', ptites: 'petites', mamzelle: 'mademoiselle' };
+const FILLERS = new Set(['euh', 'heu', 'hum', 'hmm', 'bah', 'ben', 'mmh']);
+function word(t) {
+  const w = { raw: t, n: norm(t), s: sound(t) };
+  const alt = [];
+  if (ABBR[w.n] && (/\.$/.test(t) || /^(Mme|Mmes|Mlle|Mlles)$/.test(t))) alt.push(ABBR[w.n]);
+  if (/^[cdjlmnst]’$/i.test(t)) alt.push(w.n + 'e');
+  if (/^t’$/i.test(t)) alt.push('tu');
+  if (alt.length) w.alt = alt;
+  if (FILLERS.has(w.n)) w.f = true;
+  const num = /^(\d{1,6})(er|re|e|ème|eme|nd|nde)?$/i.exec(t.replace(/[.,;:!?…«»"“”()]+/g, ''));
+  if (num) w.num = tokens(num[2] ? ordinal(Number(num[1]), num[2]) : frNumber(Number(num[1]))).map(norm);
+  return w;
+}
+function key(t) { return tokens(t).map(norm).join(' '); }
+// a commence par b, mot entier (« là » ne commence pas « laissez »)
+function startsWords(a, b) { return a === b || a.startsWith(b + ' '); }
+// Nombres écrits en chiffres : « 112 » → « cent douze », « 1 000 » → « mille », « 2e » → « deuxième ».
+const UNITS = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix', 'onze', 'douze', 'treize', 'quatorze', 'quinze', 'seize', 'dix-sept', 'dix-huit', 'dix-neuf'];
+function below100(n) {
+  if (n < 20) return UNITS[n];
+  const t = Math.floor(n / 10), u = n % 10;
+  if (t === 7 || t === 9) return (t === 7 ? 'soixante' : 'quatre-vingt') + (t === 7 && u === 1 ? ' et ' : '-') + UNITS[10 + u];
+  if (t === 8) return u ? 'quatre-vingt-' + UNITS[u] : 'quatre-vingts';
+  const tw = ['', '', 'vingt', 'trente', 'quarante', 'cinquante', 'soixante'][t];
+  return u === 0 ? tw : u === 1 ? tw + ' et un' : tw + '-' + UNITS[u];
+}
+function below1000(n) {
+  const h = Math.floor(n / 100), r = n % 100;
+  const hs = h === 0 ? '' : h === 1 ? 'cent' : UNITS[h] + ' cent' + (r === 0 ? 's' : '');
+  return [hs, r || !hs ? below100(r) : ''].filter(Boolean).join(' ');
+}
+function frNumber(n) {
+  if (n < 1000) return below1000(n);
+  const th = Math.floor(n / 1000), r = n % 1000;
+  return (th === 1 ? 'mille' : below1000(th).replace(/cents$/, 'cent') + ' mille') + (r ? ' ' + below1000(r) : '');
+}
+function ordinal(n, suf) {
+  if (n === 1) return /^re$/i.test(suf) ? 'première' : 'premier';
+  if (n === 2 && /^nde?$/i.test(suf)) return /e$/i.test(suf) ? 'seconde' : 'second';
+  return frNumber(n).replace(/s$/, '').replace(/e$/, '').replace(/cinq$/, 'cinqu').replace(/neuf$/, 'neuv') + 'ième';
+}
+function spellNumbers(text) {
+  return text.replace(/(\d)[   ](?=\d{3}(?!\d))/g, '$1')
+    .replace(/\b(\d{1,6})(er|re|e|ème|eme|nde|nd)\b/gi, (m, d, s) => ' ' + ordinal(Number(d), s) + ' ')
+    .replace(/\d+/g, (m) => (m.length <= 6 ? ' ' + frNumber(Number(m)) + ' ' : m));
+}
 function lev(a, b) {
-  const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
-  for (let j = 1; j <= b.length; j++) d[0][j] = j;
-  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
-    d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+  let prev = new Array(b.length + 1), cur = new Array(b.length + 1);
+  for (let j = 0; j <= b.length; j++) prev[j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    cur[0] = i;
+    for (let j = 1; j <= b.length; j++) cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    [prev, cur] = [cur, prev];
   }
-  return d[a.length][b.length];
+  return prev[b.length];
 }
+// 1 : même mot ou même son ; 2 : mot approché (une lettre d'écart) ; 3 : mot proche (peu de lettres ou de sons d'écart) ; 0 : différent.
 function same(a, b) {
-  if (a == null || b == null) return false;
-  if (a === b) return true;
-  return a.length >= 4 && b.length >= 4 && lev(a, b) <= 1;
+  if (!a || !b) return 0;
+  if (a.n === b.n || (a.s && a.s === b.s)) return 1;
+  if ((a.alt && a.alt.includes(b.n)) || (b.alt && b.alt.includes(a.n))) return 1;
+  const la = a.n.length, lb = b.n.length;
+  if (la < 4 || lb < 4) return 0;
+  const d = lev(a.n, b.n);
+  if (d <= 1) return 2;
+  return d <= Math.floor(Math.max(la, lb) * 0.34) || lev(a.s, b.s) <= 1 ? 3 : 0;
 }
-// Suivi : position atteinte dans le texte et mots sautés. Tolère un mot en trop ou en moins ;
-// si deux mots entendus de suite se retrouvent plus loin (jusqu'à 15 mots), on y saute.
-function track(exp, heard, from) {
-  let i = from, j = 0;
-  const skipped = [];
-  while (i < exp.length && j < heard.length) {
-    if (same(exp[i], heard[j])) { i++; j++; continue; }
-    if (j + 1 < heard.length && same(exp[i], heard[j + 1])) { j += 2; i++; continue; }
-    if (i + 1 < exp.length && same(exp[i + 1], heard[j]) && exp[i + 1].length >= 3) { skipped.push(i); i += 2; j++; continue; }
-    let jump = 0;
-    if (j + 1 < heard.length && (heard[j].length >= 4 || heard[j + 1].length >= 4)) {
-      for (let d = 2; d <= 15 && i + d + 1 < exp.length; d++) {
-        if (same(exp[i + d], heard[j]) && same(exp[i + d + 1], heard[j + 1])) { jump = d; break; }
+// Deux morceaux dictés pour un seul mot (« jus tice », « Mont fleury »), ou l'inverse (« p’tit » dit « petit »).
+function glued(a, b) {
+  const n = a.n + b.n;
+  return { raw: a.raw + b.raw, n: GLUE[n] || n, s: sound((a.raw + b.raw).replace(/[’']/g, '')) };
+}
+// Suivi : alignement de tout ce qui a été entendu sur le début de la réplique (programmation dynamique).
+// Coûts : mot juste 0 ; approché 0,3 ; proche 0,6 ; dit autrement 1,25 ; mot entendu en trop 0,9 (« euh » : 0,05) ;
+// mots sautés 0,8 pour le premier (moins qu'un mot en trop : « par lettre » pour « par une lettre » finit la réplique),
+// puis 0,3 par mot (un oubli de plusieurs mots se rattrape en 4 mots dits). Le dernier mot entendu, s'il est le début
+// du mot attendu (« célim… », résultat provisoire), n'est pas pris pour un mot approché.
+// La réplique peut s'arrêter n'importe où ; on renvoie la position atteinte, les mots sautés, les mots approchés
+// (avec ce qui a été entendu) et le nombre de mots entendus utilisés (le reste est pour la réplique suivante).
+const COST = { ins: 0.9, filler: 0.05, open: 0.8, ext: 0.3, sub: 1.25, near: 0.6, approx: 0.3, glue: 0.15, glue2: 0.35 };
+// D'un résultat de la dictée à l'autre, ce sont presque toujours les mêmes paires de mots : on garde les comparaisons.
+const SAME = new Map();
+function sameMemo(a, b) {
+  const k = a.raw + '\u0001' + b.raw;
+  let q = SAME.get(k);
+  if (q === undefined) { if (SAME.size > 100000) SAME.clear(); q = same(a, b); SAME.set(k, q); }
+  return q;
+}
+function pairCost(e, h, last) {
+  if (h.f) return Infinity;
+  const q = sameMemo(e, h);
+  if (last && q !== 1 && e.n.length > h.n.length && e.n.startsWith(h.n)) return Infinity;
+  return q === 1 ? 0 : q === 2 ? COST.approx : q === 3 ? COST.near : COST.sub;
+}
+const MV = { sub: ['sub', 1, 1], g12: ['g', 1, 2], g21: ['g', 2, 1], ins: ['ins', 0, 1], del: ['del'] };
+function track(exp, heard) {
+  const n = exp.length, m = heard.length;
+  const A = [], D = [], BA = [], BD = [];
+  for (let i = 0; i <= n; i++) {
+    A.push(new Float64Array(m + 1).fill(Infinity)); D.push(new Float64Array(m + 1).fill(Infinity));
+    BA.push(new Array(m + 1)); BD.push(new Uint8Array(m + 1));
+  }
+  A[0][0] = 0;
+  for (let j = 1; j <= m; j++) { A[0][j] = A[0][j - 1] + (heard[j - 1].f ? COST.filler : COST.ins); BA[0][j] = MV.ins; }
+  const gh = heard.map((h, j) => (j && !h.f && !heard[j - 1].f ? glued(heard[j - 1], h) : null)); // gh[j] : heard[j-1] + heard[j]
+  const ge = exp.map((e, i) => (i ? glued(exp[i - 1], e) : null));
+  for (let i = 1; i <= n; i++) {
+    const e = exp[i - 1];
+    for (let j = 0; j <= m; j++) {
+      const o = A[i - 1][j] + COST.open, x = D[i - 1][j] + COST.ext;
+      if (o <= x) { D[i][j] = o; BD[i][j] = 0; } else { D[i][j] = x; BD[i][j] = 1; }
+      let best = Infinity, how = null;
+      const take = (c, mv) => { if (c < best) { best = c; how = mv; } };
+      if (j >= 1) take(A[i - 1][j - 1] + pairCost(e, heard[j - 1], j === m), MV.sub);
+      if (e.num) { const k = e.num.length; if (j >= k && heard.slice(j - k, j).every((h, t) => h.n === e.num[t])) take(A[i - 1][j - k], ['num', 1, k]); }
+      if (j >= 2 && gh[j - 1]) {
+        const q = sameMemo(e, gh[j - 1]);
+        if (q === 1 || q === 2) take(A[i - 1][j - 2] + (q === 1 ? COST.glue : COST.glue2), MV.g12);
+      }
+      if (i >= 2 && j >= 1 && !heard[j - 1].f) {
+        // deux mots attendus dits en un seul : exactement (« lors que », « p’tit » dit « petit ») ; sinon « n’arrive » dit « arrive » passerait
+        if (sameMemo(ge[i - 1], heard[j - 1]) === 1) take(A[i - 2][j - 1] + COST.glue, MV.g21);
+      }
+      if (j >= 1) take(A[i][j - 1] + (heard[j - 1].f ? COST.filler : COST.ins), MV.ins);
+      take(D[i][j], MV.del);
+      A[i][j] = best; BA[i][j] = how;
+    }
+  }
+  let pos = 0;
+  for (let i = 1; i <= n; i++) if (A[i][m] <= A[pos][m]) pos = i;
+  // relecture de l'alignement
+  const skipped = [], approx = new Map();
+  let i = pos, j = m, inD = false, used = null;
+  const rowJ = new Array(pos + 1).fill(null); // rowJ[i] : mots entendus qui vont aux i premiers mots attendus (ajout de Poésies)
+  while (i > 0 || j > 0) {
+    rowJ[i] = j;
+    if (inD) { skipped.push(i - 1); inD = BD[i][j] === 1; i--; continue; }
+    const mv = BA[i][j];
+    if (!mv) break;
+    if (mv === MV.del) { inD = true; continue; }
+    if (mv === MV.ins) { j--; continue; }
+    if (used === null) used = j;
+    if (mv[0] === 'sub' && same(exp[i - 1], heard[j - 1]) !== 1) approx.set(i - 1, heard[j - 1].raw);
+    if (mv === MV.g12 && same(exp[i - 1], gh[j - 1]) !== 1) approx.set(i - 1, heard[j - 2].raw + ' ' + heard[j - 1].raw);
+    i -= mv[1]; j -= mv[2];
+  }
+  rowJ[i] = j;
+  for (let k = 1; k <= pos; k++) if (rowJ[k] === null) rowJ[k] = rowJ[k - 1];
+  return { pos, skipped: skipped.reverse(), approx, used: used === null ? 0 : used, rowJ };
+}
+
+// ---------- Lecture des fichiers (repris de Répétition, sans l'italique : dans une poésie, il ne signale pas une didascalie) ----------
+async function readTextFile(file) {
+  const buf = await file.arrayBuffer();
+  const b = new Uint8Array(buf.slice(0, 2));
+  if (b[0] === 0xFF && b[1] === 0xFE) return new TextDecoder('utf-16le').decode(buf);
+  if (b[0] === 0xFE && b[1] === 0xFF) return new TextDecoder('utf-16be').decode(buf);
+  let t = new TextDecoder('utf-8').decode(buf);
+  if (t.includes('�')) t = new TextDecoder('windows-1252').decode(buf);
+  return t;
+}
+async function inflate(data) {
+  const ds = new DecompressionStream('deflate-raw');
+  const stream = new Blob([data]).stream().pipeThrough(ds);
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+async function unzipEntry(buf, wanted) {
+  const v = new DataView(buf);
+  let e = buf.byteLength - 22;
+  while (e >= 0 && v.getUint32(e, true) !== 0x06054b50) e--;
+  if (e < 0) throw new Error('zip');
+  const n = v.getUint16(e + 10, true);
+  let p = v.getUint32(e + 16, true);
+  for (let k = 0; k < n; k++) {
+    const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true);
+    const nl = v.getUint16(p + 28, true), xl = v.getUint16(p + 30, true), cl = v.getUint16(p + 32, true), off = v.getUint32(p + 42, true);
+    const name = new TextDecoder().decode(new Uint8Array(buf, p + 46, nl));
+    if (name === wanted) {
+      const lnl = v.getUint16(off + 26, true), lxl = v.getUint16(off + 28, true);
+      const data = new Uint8Array(buf, off + 30 + lnl + lxl, size);
+      return method === 0 ? data : inflate(data);
+    }
+    p += 46 + nl + xl + cl;
+  }
+  throw new Error('document.xml');
+}
+async function readDocx(file) {
+  const buf = await file.arrayBuffer();
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const doc = new DOMParser().parseFromString(new TextDecoder().decode(await unzipEntry(buf, 'word/document.xml')), 'application/xml');
+  const lines = [];
+  for (const p of doc.getElementsByTagNameNS(W, 'p')) {
+    let line = '';
+    for (const r of p.getElementsByTagNameNS(W, 'r')) {
+      let up = r.parentNode;
+      while (up && !(up.namespaceURI === W && up.localName === 'p')) up = up.parentNode;
+      if (up !== p) continue; // zone de texte imbriquée : lue avec son propre paragraphe
+      for (const n of r.children) {
+        if (n.namespaceURI !== W) continue;
+        if (n.localName === 't') line += n.textContent;
+        else if (n.localName === 'tab') line += ' ';
+        else if (n.localName === 'br' || n.localName === 'cr') { lines.push(line); line = ''; } // Maj + Entrée : un vers par ligne
+        else if (n.localName === 'noBreakHyphen') line += '-';
       }
     }
-    if (jump) { for (let k = i; k < i + jump; k++) skipped.push(k); i += jump; continue; }
-    j++;
+    lines.push(line);
   }
-  return { pos: i, skipped };
+  return lines.join('\n');
+}
+function withResolvers() { let resolve, reject; const promise = new this((a, b) => { resolve = a; reject = b; }); return { promise, resolve, reject }; }
+async function readPdf(file) {
+  if (!Promise.withResolvers) Promise.withResolvers = withResolvers; // iOS d'avant 17.4
+  const pdfjs = await import('../repetition/lib/pdf.min.js');
+  pdfjs.GlobalWorkerOptions.workerSrc = new URL('../repetition/lib/pdf.worker.shim.js', location.href).href;
+  const pdf = await pdfjs.getDocument({ data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false }).promise;
+  const pages = [];
+  for (let k = 1; k <= pdf.numPages; k++) {
+    const page = await pdf.getPage(k);
+    const tc = await page.getTextContent();
+    const rows = [];
+    for (const it of tc.items) {
+      if (!('str' in it) || !it.str.trim()) continue;
+      const x = it.transform[4], y = it.transform[5], h = Math.abs(it.transform[3]) || it.height || 10;
+      let row = rows.find((r) => Math.abs(r.y - y) < h * 0.5);
+      if (!row) { row = { y, h, parts: [] }; rows.push(row); }
+      row.parts.push({ x, s: it.str, w: it.width || 0 });
+    }
+    rows.sort((a, b) => b.y - a.y);
+    for (const r of rows) {
+      r.parts.sort((a, b) => a.x - b.x);
+      let s = '', end = null;
+      for (const p of r.parts) { if (end !== null && p.x - end > 1.5) s += ' '; s += p.s; end = p.x + p.w; }
+      r.s = s.replace(/[  \t]+/g, ' ').trim();
+    }
+    pages.push(rows);
+  }
+  // En-têtes et pieds de page : même texte (chiffres mis à part) à la même hauteur sur la plupart des pages.
+  const keyOf = (r) => r.s.toLowerCase().replace(/\d+/g, '#').replace(/\s+/g, ' ');
+  const edges = new Map();
+  for (const rows of pages) {
+    for (const r of new Set([...rows.slice(0, 2), ...rows.slice(-2)])) { const k = keyOf(r) + '@' + Math.round(r.y / 4); edges.set(k, (edges.get(k) || 0) + 1); }
+  }
+  const need = pages.length >= 4 ? Math.max(2, Math.floor(pages.length * 0.4)) : pages.length;
+  const lines = [];
+  for (const rows of pages) {
+    let prev = null;
+    rows.forEach((r, idx) => {
+      const k = keyOf(r);
+      const edge = idx < 2 || idx >= rows.length - 2;
+      if (/^[-–— ]*(page\s*)?#+(\s*(\/|sur|of)\s*#+)?[-–— ]*$/.test(k)) return; // numéro de page
+      if (edge && pages.length >= 2 && edges.get(k + '@' + Math.round(r.y / 4)) >= need) return;
+      if (prev && prev.y - r.y > Math.max(prev.h, r.h) * 1.9) lines.push(''); // grand blanc : nouvelle strophe
+      lines.push(r.s);
+      prev = r;
+    });
+    lines.push('');
+  }
+  return lines.join('\n');
+}
+// Texte propre : un vers par ligne, une seule ligne vide entre deux strophes.
+function cleanPoem(raw) {
+  const out = [];
+  for (const l of raw.replace(/\r\n?/g, '\n').replace(/ /g, ' ').split('\n')) {
+    const t = l.replace(/[ \t  ]+/g, ' ').trim();
+    if (t) out.push(t); else if (out.length && out[out.length - 1] !== '') out.push('');
+  }
+  while (out.length && out[out.length - 1] === '') out.pop();
+  return out.join('\n');
+}
+// Titre et auteur devinés dans un fichier (proposé, à vérifier par le parent) :
+// titre = première ligne courte, sans ponctuation finale, suivie d'au moins trois vers ;
+// auteur = ligne juste après le titre, ou dernière ligne, faite d'un nom propre (« Jean de La Fontaine », « Maurice Carême (1899-1978) »).
+const RE_AUTHOR = /^(?:par\s+)?([A-ZÀ-Þ][a-zà-ÿ’'\-]*\.?(?:\s+(?:de|du|des|d’|d'|la|le|van|von|[A-ZÀ-Þ][A-Za-zÀ-ÿ’'\-]*\.?)){1,4})(?:\s*\(\s*\d{3,4}\s*[-–]\s*\d{3,4}\s*\))?$/;
+function guessParts(raw) {
+  const ls = cleanPoem(raw).split('\n');
+  let title = '', author = '';
+  const isAuthor = (l) => !!l && RE_AUTHOR.test(l) && l.split(/\s+/).length <= 6;
+  const verses = () => ls.filter(Boolean).length;
+  if (ls.length && ls[0].length <= 60 && !/[.,;:…]$/.test(ls[0]) && verses() >= 4) {
+    title = ls.shift().replace(/^[«"“]\s*|\s*[»"”]$/g, '');
+    while (ls.length && ls[0] === '') ls.shift();
+    if (isAuthor(ls[0])) { author = ls.shift().match(RE_AUTHOR)[1]; while (ls.length && ls[0] === '') ls.shift(); }
+  }
+  if (!author && verses() >= 4 && isAuthor(ls[ls.length - 1])) author = ls.pop().match(RE_AUTHOR)[1];
+  while (ls.length && ls[ls.length - 1] === '') ls.pop();
+  return { title, author, text: ls.join('\n') };
 }
 
 // ---------- Mémoire (sur l'iPad seulement) ----------
-const KEY = 'poesies-v1';
-let db = { poems: [EXAMPLE] };
+const KEY = 'poesies-v2', OLD = 'poesies-v1';
+const fresh = () => ({ v: 2, poems: [Object.assign({}, EXAMPLE)], kids: [], kid: null, hist: [], plane: true, log: [] });
+let db = fresh();
+let migrated = false;
 try {
   const s = JSON.parse(localStorage.getItem(KEY));
-  if (s && Array.isArray(s.poems)) db = s;
+  if (s && Array.isArray(s.poems)) db = Object.assign(fresh(), s);
+  else {
+    // Version 0.1.0 : un seul historique par poésie, sans enfant. S'il y en a un, il va à « Enfant 1 ».
+    const o = JSON.parse(localStorage.getItem(OLD));
+    if (o && Array.isArray(o.poems)) {
+      const hist = [];
+      for (const p of o.poems) for (const h of p.history || []) hist.push(Object.assign({}, h, { kid: 'k1', poem: p.id }));
+      db.poems = o.poems.map(({ id, title, author, text }) => ({ id, title, author, text }));
+      if (hist.length) { db.kids = [{ id: 'k1', name: 'Enfant 1' }]; db.kid = 'k1'; db.hist = hist; }
+      migrated = true;
+    }
+  }
 } catch (e) { /* mémoire indisponible */ }
-function save() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch (e) { /* idem */ } }
+{ const ex = db.poems.find((p) => p.id === EXAMPLE.id); if (ex) Object.assign(ex, EXAMPLE); } // exemple mis à jour
+function save() {
+  try {
+    localStorage.setItem(KEY, JSON.stringify(db));
+    if (migrated) { localStorage.removeItem(OLD); migrated = false; }
+    return true;
+  } catch (e) { return false; }
+}
+if (migrated) save();
 
 // ---------- Outils d'affichage ----------
 const $ = (id) => document.getElementById(id);
 const now = () => performance.now();
 const API = window.SpeechRecognition || window.webkitSpeechRecognition;
-function show(id) { for (const s of ['library', 'editor', 'reader']) $(s).hidden = s !== id; window.scrollTo(0, 0); }
+function el(tag, cls, txt) { const n = document.createElement(tag); if (cls) n.className = cls; if (txt != null) n.textContent = txt; return n; }
+const SECTIONS = ['who', 'library', 'editor', 'reader', 'parents'];
+function show(id) { for (const s of SECTIONS) $(s).hidden = s !== id; window.scrollTo(0, 0); }
 function starsEl(n, total = 3) {
-  const s = document.createElement('span');
-  s.className = 'stars';
+  const s = el('span', 'stars');
   s.setAttribute('aria-label', `${n} étoile${n > 1 ? 's' : ''} sur ${total}`);
-  for (let i = 0; i < total; i++) {
-    const x = document.createElement('span');
-    x.textContent = '★';
-    if (i >= n) x.className = 'off';
-    s.append(x);
-  }
+  for (let i = 0; i < total; i++) s.append(el('span', i >= n ? 'off' : '', '★'));
   return s;
 }
-function best(poem, key) {
-  const h = poem.history.filter((x) => x.step === key);
+const kidOf = () => db.kids.find((k) => k.id === db.kid) || null;
+const histOf = (poemId) => db.hist.filter((h) => h.kid === db.kid && h.poem === poemId);
+function best(poemId, key) {
+  const h = histOf(poemId).filter((x) => x.step === key);
   return h.length ? Math.max(...h.map((x) => x.stars)) : null;
 }
 
+// ---------- Qui récite ? ----------
+function renderWho() {
+  const box = $('kids');
+  box.replaceChildren();
+  for (const k of db.kids) {
+    const b = el('button', 'kid-card', k.name);
+    b.addEventListener('click', () => { db.kid = k.id; save(); openLibrary(); });
+    box.append(b);
+  }
+  const none = !db.kids.length;
+  $('whoTitle').textContent = none ? 'Qui va réciter ?' : 'Qui récite ?';
+  $('whoHelp').textContent = none ? 'Écris le prénom de l’enfant. Il reste sur cet iPad.' : 'Touche ton prénom.';
+  $('kidForm').hidden = !none;
+  $('kidAdd').hidden = none;
+  $('kidName').value = ''; $('kidMsg').textContent = '';
+}
+function openWho() { renderWho(); show('who'); }
+$('kidAdd').addEventListener('click', () => { $('kidForm').hidden = false; $('kidAdd').hidden = true; $('kidName').focus(); });
+$('kidForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const name = $('kidName').value.replace(/\s+/g, ' ').trim().slice(0, 30);
+  if (!name) { $('kidMsg').textContent = 'Écris un prénom.'; return; }
+  if (db.kids.some((k) => k.name.toLowerCase() === name.toLowerCase())) { $('kidMsg').textContent = 'Ce prénom est déjà là.'; return; }
+  const k = { id: 'k' + Date.now().toString(36), name };
+  db.kids.push(k);
+  db.kid = k.id;
+  save();
+  openLibrary();
+});
+$('whoParents').addEventListener('click', () => openParents('who'));
+
 // ---------- Bibliothèque ----------
+function openLibrary() {
+  if (!kidOf()) { openWho(); return; }
+  $('libTitle').textContent = `Les poésies de ${kidOf().name}`;
+  renderList();
+  show('library');
+}
 function renderList() {
   const box = $('list');
   box.replaceChildren();
   for (const p of db.poems) {
-    const b = document.createElement('button');
-    b.className = 'poem-card';
-    const left = document.createElement('span');
-    const t = document.createElement('span'); t.className = 't'; t.textContent = p.title;
-    const a = document.createElement('span'); a.className = 'a'; a.textContent = p.author || '';
-    left.append(t, a);
-    const right = document.createElement('span');
-    right.className = 's';
-    const bc = best(p, 'coeur');
+    const b = el('button', 'poem-card');
+    const left = el('span');
+    left.append(el('span', 't', p.title), el('span', 'a', p.author || ''));
+    const right = el('span', 's');
+    const bc = best(p.id, 'coeur');
     if (bc != null) { right.append('Par cœur '); right.append(starsEl(bc)); }
-    else if (p.history.length) right.textContent = 'en cours';
-    else right.textContent = 'nouvelle';
+    else right.textContent = histOf(p.id).length ? 'en cours' : 'nouvelle';
     b.append(left, right);
     b.addEventListener('click', () => openPoem(p.id));
     box.append(b);
   }
 }
+$('libWho').addEventListener('click', openWho);
+$('libParents').addEventListener('click', () => openParents('library'));
 
 // ---------- Ajout ----------
 $('addBtn').addEventListener('click', () => {
-  $('edTitle').value = ''; $('edAuthor').value = ''; $('edText').value = ''; $('edMsg').textContent = '';
+  for (const id of ['edTitle', 'edAuthor', 'edText']) $(id).value = '';
+  $('edMsg').textContent = ''; $('edFileMsg').textContent = '';
   show('editor');
-  $('edTitle').focus();
 });
-$('edBack').addEventListener('click', () => show('library'));
+$('edBack').addEventListener('click', openLibrary);
+$('edFile').addEventListener('change', async () => {
+  const f = $('edFile').files[0];
+  $('edFile').value = '';
+  if (!f) return;
+  const name = (f.name || '').toLowerCase();
+  $('edFileMsg').textContent = 'Lecture du fichier…';
+  try {
+    let t;
+    if (name.endsWith('.pdf') || f.type === 'application/pdf') t = await readPdf(f);
+    else if (name.endsWith('.docx')) t = await readDocx(f);
+    else if (name.endsWith('.doc')) throw new Error('doc');
+    else t = await readTextFile(f);
+    const g = guessParts(t);
+    if (!g.text) throw new Error('vide');
+    if (g.title && !$('edTitle').value.trim()) $('edTitle').value = g.title;
+    if (g.author && !$('edAuthor').value.trim()) $('edAuthor').value = g.author;
+    $('edText').value = g.text;
+    $('edFileMsg').textContent = 'Fichier lu. Vérifie le titre, l’auteur et le texte : un vers par ligne.';
+  } catch (e) {
+    $('edFileMsg').textContent = e.message === 'doc' ? 'Ancien format Word (.doc) : enregistre-le en .docx ou en PDF, ou copie-colle le texte.'
+      : e.message === 'vide' ? 'Je n’ai trouvé aucun texte dans ce fichier (un PDF fait d’images ne se lit pas). Copie-colle le texte.'
+        : name.endsWith('.pdf') && navigator.onLine === false ? 'Je n’arrive pas à lire ce PDF sans Internet. Réessaie avec Internet, ou copie-colle le texte.'
+          : 'Je n’arrive pas à lire ce fichier. Copie-colle le texte.';
+  }
+});
 $('edSave').addEventListener('click', () => {
   const title = $('edTitle').value.trim();
-  const text = $('edText').value.replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean).join('\n');
+  const text = cleanPoem($('edText').value);
   if (!title || !text) { $('edMsg').textContent = 'Il faut un titre et un texte.'; return; }
-  const p = { id: 'p' + Date.now().toString(36), title, author: $('edAuthor').value.trim(), text, history: [] };
+  const p = { id: 'p' + Date.now().toString(36), title, author: $('edAuthor').value.trim(), text };
   db.poems.push(p);
-  save();
-  renderList();
+  if (!save()) { db.poems.pop(); $('edMsg').textContent = 'La mémoire de l’iPad est pleine : impossible d’enregistrer.'; return; }
   openPoem(p.id);
 });
 
@@ -289,11 +717,11 @@ function openPoem(id) {
   if (!poem) return;
   $('rdTitle').textContent = poem.title;
   $('rdAuthor').textContent = poem.author || '';
-  lines = poem.text.split('\n').map(displayWords);
+  lines = poem.text.split('\n').map((l) => (l.trim() ? displayWords(l) : null));
   words = [];
-  lines.forEach((l, li) => l.forEach((w) => words.push({ w, li })));
-  exp = words.map((x) => norm(x.w));
-  const done = new Set(poem.history.map((x) => x.step));
+  lines.forEach((l, li) => { if (l) l.forEach((w) => words.push({ w, li })); });
+  exp = words.map((x) => word(x.w.replace(/^[«»"“”(\[—–\s]+/, '').replace(/[«»"“”)\].,;:!?…—–\s]+$/, '')));
+  const done = new Set(histOf(poem.id).map((x) => x.step));
   step = done.has('trous') ? 'coeur' : done.has('lire') ? 'trous' : 'lire';
   resetView();
   show('reader');
@@ -301,20 +729,18 @@ function openPoem(id) {
 function masked(i) {
   if (step === 'lire') return false;
   if (step === 'coeur') return true;
-  return i % 3 === 1 && exp[i].length >= 2;
+  return i % 3 === 1 && exp[i].n.length >= 2;
 }
 function renderSteps() {
   const box = $('steps');
   box.replaceChildren();
   for (const s of STEPS) {
-    const b = document.createElement('button');
+    const b = el('button');
     b.type = 'button';
     b.id = 'step-' + s.key;
     b.setAttribute('aria-pressed', String(s.key === step));
-    const n = document.createElement('span'); n.className = 'n'; n.textContent = s.n;
-    const d = document.createElement('span'); d.className = 'd'; d.textContent = s.d;
-    b.append(n, d);
-    const bs = best(poem, s.key);
+    b.append(el('span', 'n', s.n), el('span', 'd', s.d));
+    const bs = best(poem.id, s.key);
     if (bs != null) b.append(starsEl(bs));
     b.disabled = !!session;
     b.addEventListener('click', () => { step = s.key; resetView(); });
@@ -322,33 +748,32 @@ function renderSteps() {
   }
   $('stepHelp').textContent = STEPS.find((s) => s.key === step).help;
 }
-function paintPoem(state) {
+function paintPoem(st) {
   const box = $('poem');
   box.replaceChildren();
   let i = 0;
-  lines.forEach((l) => {
-    const line = document.createElement('span');
-    line.className = 'l';
+  for (const l of lines) {
+    if (!l) { box.append(el('span', 'gap')); continue; }
+    const line = el('span', 'l');
     l.forEach((w, k) => {
-      const s = document.createElement('span');
       const idx = i++;
       let cls = 'w';
-      const said = state && idx < state.pos;
-      if (said && state.skipped.has(idx)) cls += ' skip';
+      const said = st && idx < st.pos;
+      if (said && st.skipped.has(idx)) cls += ' skip';
+      else if (said && st.approx.has(idx)) cls += ' approx';
       else if (said) cls += ' done';
-      if (state && state.hinted.has(idx)) cls += ' hinted';
+      if (st && st.hinted.has(idx)) cls += ' hinted';
       if (!said && masked(idx)) cls += ' mask';
-      if (state && state.active && idx === state.pos) cls += ' next';
-      s.className = cls;
-      s.textContent = w;
-      line.append(s);
+      if (st && st.active && idx === st.pos) cls += ' next';
+      line.append(el('span', cls, w));
       if (k < l.length - 1 && !/[’'\-]$/.test(w)) line.append(' ');
     });
     box.append(line);
-  });
+  }
 }
 function resetView() {
   $('bravo').hidden = true;
+  $('plane').hidden = true;
   $('bubble').textContent = '';
   $('status').textContent = '';
   $('go').hidden = false; $('stop').hidden = true; $('resume').hidden = true;
@@ -356,116 +781,239 @@ function resetView() {
   renderSteps();
   paintPoem(null);
 }
-$('rdBack').addEventListener('click', () => { if (session) session.end(false); show('library'); renderList(); });
+$('rdBack').addEventListener('click', () => { if (session) session.end(false); openLibrary(); });
 $('delBtn').addEventListener('click', () => {
   if (!poem || session) return;
-  if (!confirm(`Supprimer « ${poem.title} » de cet iPad ?`)) return;
-  db.poems = db.poems.filter((p) => p !== poem);
+  if (!confirm(`Supprimer « ${poem.title} » de cet iPad (pour tous les enfants) ?`)) return;
+  const id = poem.id;
+  db.poems = db.poems.filter((p) => p.id !== id);
+  db.hist = db.hist.filter((h) => h.poem !== id);
   save();
-  renderList();
-  show('library');
+  openLibrary();
+});
+
+// ---------- Mode avion ----------
+// Une page ne sait pas si le mode avion est mis ; elle vérifie qu'elle n'atteint plus le site (le Wi-Fi peut rester allumé
+// en mode avion). « en ligne » : le site a répondu ; « lent » : pas de réponse à temps (traité comme connecté) ; « hors ligne ».
+async function netState() {
+  if (navigator.onLine === false) return 'hors ligne';
+  const ctl = new AbortController();
+  const timer = setTimeout(() => ctl.abort(), T.ping);
+  try {
+    await fetch('ping.txt?t=' + Date.now(), { cache: 'no-store', signal: ctl.signal });
+    return 'en ligne';
+  } catch (e) {
+    return e && e.name === 'AbortError' ? 'lent' : 'hors ligne';
+  } finally { clearTimeout(timer); }
+}
+let pending = null; // ce qu'il faut lancer une fois le mode avion mis
+async function checked(action) {
+  if (!db.plane) { action('non vérifiée'); return; }
+  pending = action;
+  $('go').disabled = $('resume').disabled = $('planeOk').disabled = true;
+  if ($('plane').hidden) $('status').textContent = 'Je vérifie le mode avion…';
+  const s = await netState();
+  $('go').disabled = $('resume').disabled = $('planeOk').disabled = false;
+  if (pending !== action) return;
+  if (s === 'hors ligne') { pending = null; $('plane').hidden = true; $('status').textContent = ''; action(s); return; }
+  $('status').textContent = '';
+  $('go').hidden = true; $('resume').hidden = true; // un seul bouton : « C'est fait »
+  $('plane').hidden = false;
+  $('planeMsg').textContent = s === 'lent' ? 'Internet répond encore, lentement. Coupe aussi le Wi-Fi.' : 'L’iPad est encore connecté à Internet. Mets le mode avion et coupe aussi le Wi-Fi.';
+  $('plane').scrollIntoView({ block: 'nearest' });
+}
+$('planeOk').addEventListener('click', () => { if (pending) checked(pending); });
+function watchNet(st) {
+  if (!db.plane) return;
+  clearTimeout(st.netTimer);
+  st.netTimer = setTimeout(async () => {
+    if (session !== st || !st.active) return;
+    const s = await netState();
+    if (session !== st || !st.active) return;
+    if (s !== 'hors ligne') { st.net.push(`${secs(st)} s ${s}`); pause(st, 'L’iPad s’est reconnecté à Internet. Remets le mode avion, puis touche « Je continue ».', 'connexion'); return; }
+    watchNet(st);
+  }, T.recheck);
+}
+window.addEventListener('online', () => {
+  const st = session;
+  if (!st || !st.active || !db.plane) return;
+  clearTimeout(st.netTimer);
+  st.netTimer = setTimeout(() => watchNet(st), 0);
+  netState().then((s) => {
+    if (session !== st || !st.active || s === 'hors ligne') return;
+    st.net.push(`${secs(st)} s ${s}`);
+    pause(st, 'L’iPad s’est reconnecté à Internet. Remets le mode avion, puis touche « Je continue ».', 'connexion');
+  });
 });
 
 // ---------- Écoute et suivi ----------
-function startSession() {
+const secs = (st) => ((now() - st.t0) / 1000).toFixed(1);
+$('go').addEventListener('click', () => { $('bubble').textContent = ''; $('bravo').hidden = true; checked(startSession); });
+$('stop').addEventListener('click', () => { if (session) finish(session, false); });
+function startSession(net0) {
   if (!API) { $('status').textContent = 'Ce navigateur ne sait pas écouter : ouvre la page dans Safari.'; return; }
-  const st = { pos: 0, skipped: new Set(), hinted: new Set(), active: true, segFrom: 0, prevSkipped: new Set(),
-    startAt: Date.now(), hints: 0, lastAt: 0, openAt: 0, hintLevel: 0, timer: null, rec: null, base: '', finals: '', interim: '', ends: 0 };
+  const st = {
+    t0: now(), date: new Date(), active: true, rec: null, recs: 0, ends: 0, relaunch: [], errors: [], pauses: [], cuts: [], net: [],
+    resets: 0, dups: 0, dupSeen: false, base: '', finals: '', interim: '', anchor: 0, C: 0, pos: 0,
+    skipped: new Set(), approx: new Map(), cSkipped: [], cApprox: new Map(), hinted: new Set(), hints: 0,
+    openAt: 0, firstOpen: null, firstWord: null, lastAt: 0, readyAt: 0, waitOpen: true, hintLevel: 0,
+    timer: null, netTimer: null, net0, wake: null, error: null,
+  };
   session = st;
+  st.end = (finished) => finish(st, finished);
   $('bravo').hidden = true;
   $('go').hidden = true; $('stop').hidden = false; $('resume').hidden = true;
+  $('status').textContent = 'Je prépare mes oreilles…';
   renderSteps();
-  st.end = (finished) => finish(st, finished);
-  listen(st);
+  try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then((w) => { st.wake = w; }).catch(() => {}); } catch (e) { /* rien */ }
+  startRec(st);
   paintPoem(st);
   tick(st);
+  watchNet(st);
 }
-function listen(st) {
-  st.base = st.finals = st.interim = '';
-  st.segFrom = st.pos;
-  st.prevSkipped = new Set(st.skipped);
-  st.openAt = 0;
-  st.lastAt = 0;
-  st.hintLevel = 0;
-  $('status').textContent = 'Je prépare mes oreilles…';
-  startRec(st);
-}
+function heardWords(st) { return tokens(spellNumbers(st.base + ' ' + st.finals + ' ' + st.interim)).map(word); }
 function startRec(st) {
   const rec = new API();
-  st.rec = rec;
+  st.rec = rec; st.recs++;
   rec.lang = 'fr-FR';
   rec.continuous = true;
   rec.interimResults = true;
+  const asked = now();
+  rec.onstart = () => { if (st.rec === rec && !st.openAt) rec.onaudiostart(); };
   rec.onaudiostart = () => {
     if (st.rec !== rec) return;
-    if (!st.openAt) st.openAt = now();
-    $('status').textContent = 'Vas-y, je t’écoute !';
+    st.openAt = now();
+    if (st.firstOpen === null) st.firstOpen = (st.openAt - asked) / 1000;
+    // seulement à l'ouverture qui suit « Je commence » ou « Je continue » : une relance après une coupure ne remet pas le chrono à zéro
+    if (st.waitOpen) { st.waitOpen = false; st.readyAt = st.openAt; }
+    if ($('status').textContent === 'Je prépare mes oreilles…') $('status').textContent = 'Vas-y, je t’écoute !';
   };
   rec.onresult = (e) => {
     if (st.rec !== rec) return;
-    let fin = '', mid = '';
+    // Safari peut redonner dans un résultat tout le texte déjà entendu (doublon) : on garde alors la version complète.
+    const segs = [];
+    let mid = '', dup = false;
     for (let r = 0; r < e.results.length; r++) {
-      const t = e.results[r][0].transcript;
-      if (e.results[r].isFinal) fin += t + ' '; else mid += t + ' ';
+      const t = e.results[r][0].transcript, k = key(t);
+      if (!e.results[r].isFinal) { mid += ' ' + t; continue; }
+      if (!k) continue;
+      const allK = segs.map((x) => x.k).join(' '), last = segs[segs.length - 1];
+      if (allK && startsWords(k, allK)) { segs.length = 0; dup = true; }
+      else if (last && startsWords(k, last.k)) { segs.pop(); dup = true; }
+      segs.push({ t, k });
+    }
+    let fin = segs.map((x) => x.t).join(' ');
+    const finK = segs.map((x) => x.k).join(' ');
+    if (finK && startsWords(key(mid), finK)) { fin = ''; dup = true; }
+    if (dup && !st.dupSeen) { st.dups++; st.dupSeen = true; } else if (!dup) st.dupSeen = false;
+    // Liste de résultats repartie de zéro sans fin d'écoute : on garde ce qui était entendu.
+    const prevK = key(st.finals), prevAll = key(st.finals + ' ' + st.interim), nowAll = key(fin + ' ' + mid);
+    const head = (x) => x.split(' ').slice(0, 2).join(' ');
+    if ((prevK && !startsWords(nowAll, prevK)) || (!prevK && prevAll.split(' ').length >= 3 && nowAll && head(nowAll) !== head(prevAll))) {
+      st.base += ' ' + st.finals + ' ' + st.interim; st.resets++;
     }
     st.finals = fin; st.interim = mid;
     update(st);
   };
-  rec.onerror = (e) => { st.error = e.error; };
+  rec.onerror = (e) => { st.error = e.error; if (st.errors.length < 30) st.errors.push(`${secs(st)} s ${e.error}`); };
   rec.onend = () => {
     if (st.rec !== rec || !st.active) return;
     st.ends++;
-    if (st.error === 'not-allowed' || st.error === 'service-not-allowed' || st.ends > 20) { pause(st, 'L’iPad n’a pas le droit d’écouter. Vérifie l’accès au micro dans les réglages de Safari.'); return; }
-    // L'iPad a coupé l'écoute : on relance, en gardant ce qui était entendu.
+    const err = st.error;
+    if (err === 'not-allowed' || err === 'service-not-allowed') {
+      pause(st, 'L’iPad n’a pas le droit d’écouter. Demande à un grand d’autoriser le micro pour Safari.', 'refus'); return;
+    }
+    if (err === 'network' || err === 'language-not-supported') {
+      pause(st, st.net0 === 'hors ligne' ? 'Sans Internet, l’iPad n’arrive pas à reconnaître ta voix. Demande à un grand (page « Pour les parents »).'
+        : 'L’iPad n’arrive pas à reconnaître ta voix. Demande à un grand.', 'erreur ' + err);
+      return;
+    }
+    const t = now();
+    st.cuts = st.cuts.filter((x) => t - x < 30000); st.cuts.push(t);
+    if (st.cuts.length > 12) { pause(st, 'L’écoute s’arrête sans cesse. Touche « Je continue ».', 'coupures'); return; }
+    // L'iPad a coupé l'écoute : on relance aussitôt, en gardant ce qui était entendu.
+    st.relaunch.push(secs(st));
     st.base += ' ' + st.finals + ' ' + st.interim;
     st.finals = st.interim = '';
-    try { startRec(st); } catch (err) { pause(st, 'J’ai arrêté d’écouter.'); }
+    st.error = null;
+    try { startRec(st); } catch (er) { pause(st, 'J’ai arrêté d’écouter. Touche « Je continue ».', 'relance impossible'); }
   };
-  try { rec.start(); } catch (err) { pause(st, 'Je n’arrive pas à écouter. Touche « Je continue ».'); }
+  try { rec.start(); } catch (er) { pause(st, 'Je n’arrive pas à écouter. Touche « Je continue ».', 'démarrage impossible'); }
 }
+// Suivi : alignement de ce qui a été entendu depuis le dernier passage arrêté (st.anchor) sur les mots suivants (st.C).
+// Quand on est assez loin, le début est arrêté : il ne bouge plus, et le calcul reste court même pour une longue poésie.
 function update(st) {
   if (!st.active) return;
-  const heard = tokens(st.base + ' ' + st.finals + ' ' + st.interim).map(norm);
-  const r = track(exp, heard, st.segFrom);
+  const all = heardWords(st);
   const t = now();
-  if (r.pos > st.pos) {
-    st.pos = r.pos;
-    st.hintLevel = 0;
-    $('bubble').textContent = '';
-    if (!st.openAt) st.openAt = t;
-    if (heard.length) $('status').textContent = 'Continue !';
+  if (all.length > st.anchor) { st.lastAt = t; if (st.firstWord === null) st.firstWord = (t - (st.readyAt || st.t0)) / 1000; }
+  // une récitation d'un trait peut dépasser la fenêtre : on avance tant que le début s'arrête
+  for (let pass = 0; pass < 50; pass++) {
+    const r = track(exp.slice(st.C, Math.min(exp.length, st.C + WINDOW)), all.slice(st.anchor));
+    const pos = st.C + r.pos;
+    if (pos > st.pos) {
+      st.hintLevel = 0;
+      $('bubble').textContent = '';
+      $('status').textContent = 'Continue !';
+    }
+    // l'alignement le plus récent fait foi, sauf s'il recule (résultat provisoire revu à la baisse)
+    if (pos < st.pos) break;
+    st.pos = pos;
+    st.skipped = new Set([...st.cSkipped, ...r.skipped.map((k) => k + st.C)]);
+    st.approx = new Map([...st.cApprox, ...[...r.approx].map(([k, v]) => [k + st.C, v])]);
+    const K = r.pos - KEEP;
+    if (K < 12 || r.rowJ[K] == null) break;
+    for (const k of r.skipped) if (k < K) st.cSkipped.push(k + st.C);
+    for (const [k, v] of r.approx) if (k < K) st.cApprox.set(k + st.C, v);
+    st.anchor += r.rowJ[K];
+    st.C += K;
   }
-  st.skipped = new Set([...st.prevSkipped, ...r.skipped]);
-  if (heard.length) st.lastAt = t;
   paintPoem(st);
   if (st.pos >= exp.length) finish(st, true);
+}
+function hintTarget(st) {
+  let target = words[st.pos].w, ids = [st.pos];
+  if (/[’'\-]\s*$/.test(target) && st.pos + 1 < words.length) { target += words[st.pos + 1].w; ids.push(st.pos + 1); }
+  target = target.replace(/[\s.,:;!?«»“”"…—–()_*\[\]]/g, '').replace(/^[-'’]+|-+$/g, '');
+  return { target, ids };
 }
 function tick(st) {
   if (!st.active) return;
   const t = now();
   if (st.openAt && step !== 'lire') {
-    const idle = t - Math.max(st.lastAt, st.openAt);
-    const wait = STALL_MS + st.hintLevel * STEP_MS + (st.lastAt || st.pos ? 0 : FIRST_EXTRA);
-    if (st.pos < exp.length && idle > wait) {
+    const idle = t - Math.max(st.lastAt, st.readyAt);
+    const wait = T.stall + st.hintLevel * T.step + (st.lastAt || st.pos ? 0 : T.first);
+    if (st.pos < exp.length && st.hintLevel < 3 && idle > wait) {
       st.hintLevel++;
-      const target = words[st.pos].w.replace(/[\s.,:;!?«»]/g, '');
-      const n = Math.min(st.hintLevel, target.length);
-      const full = n >= target.length;
-      $('bubble').textContent = full ? `Le mot, c’est : « ${target} »` : `Ça commence par « ${target.slice(0, n)} »`;
-      if (!st.hinted.has(st.pos)) { st.hinted.add(st.pos); st.hints++; }
-      if (full) st.hintLevel = target.length; // on ne va pas plus loin que le mot entier
+      const { target, ids } = hintTarget(st);
+      let shown;
+      if (st.hintLevel === 1) shown = target.slice(0, /^[a-zà-ÿ]{1,3}[’']/i.test(target) ? target.search(/[’']/) + 2 : 1);
+      else if (st.hintLevel === 2) shown = target.slice(0, Math.max(2, Math.ceil(target.length / 2)));
+      else shown = target;
+      if (shown.length >= target.length) st.hintLevel = 3;
+      $('bubble').textContent = st.hintLevel === 3 ? `Le mot, c’est : « ${target} »` : `Ça commence par « ${shown}… »`;
+      if (!ids.some((i) => st.hinted.has(i))) st.hints++;
+      for (const i of ids) st.hinted.add(i);
       paintPoem(st);
     }
   }
-  if (st.openAt && t - Math.max(st.lastAt, st.openAt) > DEAF_MS) { pause(st, 'Je n’entends plus rien. Quand tu es prêt, touche « Je continue ».'); return; }
-  st.timer = setTimeout(() => tick(st), 250);
+  if (st.openAt && t - Math.max(st.lastAt, st.readyAt) > T.deaf + st.hintLevel * T.step) {
+    const none = st.firstWord === null && st.net0 === 'hors ligne';
+    pause(st, none ? 'Je n’entends rien. Si tu as parlé, l’iPad ne sait peut-être pas écouter sans Internet : demande à un grand.'
+      : 'Je n’entends plus rien. Quand tu es prêt, touche « Je continue ».', none ? 'rien reçu' : 'silence');
+    return;
+  }
+  st.timer = setTimeout(() => tick(st), 200);
 }
+function stopRec(st) { const rec = st.rec; st.rec = null; try { if (rec) rec.stop(); } catch (e) { /* déjà arrêtée */ } }
 // Pause : l'écoute s'arrête, la position est gardée ; « Je continue » relance au toucher.
-function pause(st, msg) {
+function pause(st, msg, why) {
+  if (!st.active) return;
   st.active = false;
-  clearTimeout(st.timer);
-  const rec = st.rec; st.rec = null;
-  try { if (rec) rec.stop(); } catch (e) { /* déjà arrêtée */ }
+  clearTimeout(st.timer); clearTimeout(st.netTimer);
+  stopRec(st);
+  st.base += ' ' + st.finals + ' ' + st.interim; st.finals = st.interim = '';
+  st.pauses.push(`${secs(st)} s ${why}`);
   $('status').textContent = msg;
   $('bubble').textContent = '';
   $('stop').hidden = false; $('resume').hidden = false;
@@ -473,59 +1021,167 @@ function pause(st, msg) {
 }
 $('resume').addEventListener('click', () => {
   const st = session;
-  if (!st) return;
-  st.active = true;
-  st.error = null;
-  st.ends = 0;
-  $('resume').hidden = true;
-  listen(st);
-  paintPoem(st);
-  tick(st);
+  if (!st || st.active) return;
+  checked(() => {
+    if (session !== st || st.active) return;
+    st.active = true; st.error = null; st.cuts = []; st.openAt = 0; st.lastAt = 0; st.hintLevel = 0; st.waitOpen = true;
+    st.readyAt = now();
+    $('resume').hidden = true;
+    $('status').textContent = 'Je prépare mes oreilles…';
+    startRec(st);
+    paintPoem(st);
+    tick(st);
+    watchNet(st);
+  });
 });
 function finish(st, finished) {
   if (session !== st) return;
   st.active = false;
-  clearTimeout(st.timer);
-  const rec = st.rec; st.rec = null;
-  try { if (rec) rec.stop(); } catch (e) { /* déjà arrêtée */ }
+  clearTimeout(st.timer); clearTimeout(st.netTimer);
+  stopRec(st);
+  try { if (st.wake) st.wake.release(); } catch (e) { /* rien */ }
   session = null;
+  pending = null;
+  $('plane').hidden = true;
   $('go').hidden = false; $('stop').hidden = true; $('resume').hidden = true;
   $('go').textContent = 'Recommencer';
   $('bubble').textContent = '';
-  if (!finished) { $('status').textContent = ''; renderSteps(); paintPoem(st); return; }
+  const dur = Math.round((now() - st.t0) / 1000);
   const help = st.hints + st.skipped.size;
   const stars = help === 0 ? 3 : help <= 2 ? 2 : 1;
-  const dur = Math.round((Date.now() - st.startAt) / 1000);
-  poem.history.push({ date: new Date().toISOString(), step, stars, hints: st.hints, skipped: st.skipped.size, dur });
+  logSession(st, finished, stars, dur);
+  if (!finished) { $('status').textContent = ''; renderSteps(); paintPoem(st); return; }
+  db.hist.push({ kid: db.kid, poem: poem.id, date: new Date().toISOString(), step, stars, hints: st.hints, skipped: st.skipped.size, approx: st.approx.size, dur });
   save();
   $('status').textContent = '';
   const b = $('bravo');
   b.replaceChildren();
-  const h = document.createElement('h2');
-  h.textContent = stars === 3 ? 'Bravo, sans aucune aide !' : stars === 2 ? 'Très bien !' : 'Tu es allé jusqu’au bout !';
-  const p = document.createElement('p');
+  const h = el('h2', '', stars === 3 ? 'Bravo, sans aucune aide !' : stars === 2 ? 'Très bien !' : 'Tu es allé jusqu’au bout !');
   const bits = [];
   bits.push(st.hints ? `${st.hints} mot${st.hints > 1 ? 's' : ''} soufflé${st.hints > 1 ? 's' : ''}` : 'aucun mot soufflé');
   bits.push(st.skipped.size ? `${st.skipped.size} mot${st.skipped.size > 1 ? 's' : ''} sauté${st.skipped.size > 1 ? 's' : ''} (en orange)` : 'aucun mot sauté');
-  p.textContent = bits.join(', ') + `, en ${dur} s.`;
-  b.append(starsEl(stars), h, p);
+  b.append(starsEl(stars), h, el('p', '', bits.join(', ') + `, en ${dur} s.`));
   const idx = STEPS.findIndex((s) => s.key === step);
   if (stars >= 2 && idx < STEPS.length - 1) {
-    const nx = document.createElement('button');
-    nx.className = 'primary';
-    nx.textContent = 'Étape suivante : ' + STEPS[idx + 1].n.replace(/^\d\. /, '');
+    const nx = el('button', 'primary', 'Étape suivante : ' + STEPS[idx + 1].n.replace(/^\d\. /, ''));
     nx.addEventListener('click', () => { step = STEPS[idx + 1].key; resetView(); });
-    const row = document.createElement('div'); row.className = 'row'; row.style.justifyContent = 'center'; row.append(nx);
+    const row = el('div', 'row'); row.style.justifyContent = 'center'; row.append(nx);
     b.append(row);
   }
   b.hidden = false;
   renderSteps();
   paintPoem(st);
 }
-$('go').addEventListener('click', () => { $('bubble').textContent = ''; startSession(); });
-$('stop').addEventListener('click', () => { if (session) finish(session, false); });
 
-renderList();
+// ---------- Rapport d'essai (des nombres seulement) ----------
+function device() {
+  const ua = navigator.userAgent;
+  const ios = /(iPad|iPhone|iPod).*? OS (\d+)_(\d+)/.exec(ua);
+  const saf = /Version\/(\d+(?:\.\d+)?)/.exec(ua);
+  if (ios) return `${ios[1]} iOS ${ios[2]}.${ios[3]}`;
+  if (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) return `iPad (Safari ${saf ? saf[1] : '?'})`;
+  if (/Macintosh/.test(ua)) return `Mac (Safari ${saf ? saf[1] : '?'})`;
+  return 'autre appareil';
+}
+function logSession(st, finished, stars, dur) {
+  const standalone = window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+  const d = st.date;
+  const pad = (n) => String(n).padStart(2, '0');
+  const entry = {
+    v: VERSION, when: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
+    dev: device(), home: standalone, kid: db.kids.findIndex((k) => k.id === db.kid) + 1, step,
+    n: exp.length, verses: lines.filter(Boolean).length, said: Math.min(st.pos, exp.length), fin: finished, stars: finished ? stars : null,
+    hints: st.hints, skipped: st.skipped.size, approx: st.approx.size, dur,
+    open: st.firstOpen, first: st.firstWord, recs: st.recs, ends: st.ends, relaunch: st.relaunch.slice(0, 30), errors: st.errors.slice(0, 30),
+    resets: st.resets, dups: st.dups, pauses: st.pauses.slice(0, 30), plane: db.plane, net0: st.net0, net1: null, net: st.net.slice(0, 10),
+  };
+  db.log.push(entry);
+  if (db.log.length > 30) db.log.splice(0, db.log.length - 30);
+  save();
+  if (db.plane) netState().then((s) => { entry.net1 = s; save(); renderReport(); });
+}
+const fr = (x) => (x == null ? '—' : String(typeof x === 'number' ? Math.round(x * 10) / 10 : x).replace('.', ','));
+function reportText() {
+  if (!db.log.length) return '';
+  const STEPN = { lire: 'je lis', trous: 'avec des trous', coeur: 'par cœur' };
+  const out = [`Poésies ${VERSION} — rapport technique (des nombres seulement)`, `${db.kids.length} enfant(s), ${db.poems.length} poésie(s) sur l’iPad`];
+  db.log.forEach((e, i) => {
+    out.push('');
+    out.push(`Séance ${i + 1} : ${e.when}, ${e.dev}, écran d’accueil ${e.home ? 'oui' : 'non'}, page ${e.v}, enfant ${e.kid}, étape « ${STEPN[e.step] || e.step} », ${e.n} mots, ${e.verses} vers`);
+    out.push(`  fin : ${e.fin ? 'oui' : 'non (arrêtée)'} ; mots atteints ${e.said}/${e.n}, soufflés ${e.hints}, sautés ${e.skipped}, presque ${e.approx}${e.stars ? `, ${e.stars} étoile(s)` : ''} ; durée ${e.dur} s`);
+    out.push(`  écoute : ouverte en ${fr(e.open)} s, 1er mot reçu après ${fr(e.first)} s ; ouvertures ${e.recs}, fins ${e.ends}, relances à ${e.relaunch.length ? e.relaunch.map(fr).join(', ') + ' s' : 'aucune'}`);
+    out.push(`  erreurs : ${e.errors.length ? e.errors.map(fr).join(' ; ') : 'aucune'} ; doublons ${e.dups}, listes reparties de zéro ${e.resets}`);
+    out.push(`  pauses : ${e.pauses.length ? e.pauses.map(fr).join(' ; ') : 'aucune'}`);
+    out.push(`  connexion : mode avion ${e.plane ? 'demandé' : 'non demandé'} ; au début ${e.net0}, à la fin ${e.net1 || '—'}${e.net.length ? ' ; pendant : ' + e.net.map(fr).join(' ; ') : ''}`);
+  });
+  return out.join('\n');
+}
+function renderReport() {
+  if ($('parents').hidden) return;
+  $('report').value = reportText() || 'Aucune séance pour l’instant.';
+}
+$('copyReport').addEventListener('click', async () => {
+  const t = reportText();
+  if (!t) { $('reportMsg').textContent = 'Rien à copier.'; return; }
+  try { await navigator.clipboard.writeText(t); $('reportMsg').textContent = 'Copié.'; }
+  catch (e) {
+    const r = $('report'); r.focus(); r.select(); r.setSelectionRange(0, r.value.length);
+    let ok = false; try { ok = document.execCommand('copy'); } catch (er) { /* rien */ }
+    $('reportMsg').textContent = ok ? 'Copié.' : 'Sélectionne le texte et copie-le.';
+  }
+});
+$('clearReport').addEventListener('click', () => {
+  if (!confirm('Effacer le rapport d’essai ?')) return;
+  db.log = []; save(); renderReport(); $('reportMsg').textContent = '';
+});
+
+// ---------- Pour les parents ----------
+let parentsFrom = 'who';
+function openParents(from) {
+  parentsFrom = from;
+  $('planeOpt').checked = !!db.plane;
+  renderPlaneInfo();
+  renderKidAdmin();
+  $('version').textContent = `Poésies ${VERSION}`;
+  $('reportMsg').textContent = '';
+  show('parents');
+  renderReport();
+}
+function renderPlaneInfo() {
+  $('planeInfo').textContent = db.plane
+    ? 'Avant chaque séance, la page vérifie qu’elle n’atteint plus Internet. Si l’iPad ne sait pas reconnaître le français sans Internet, la séance s’arrêtera : le rapport le dira.'
+    : 'Attention : la page écoute même connectée. La voix de l’enfant peut alors partir chez Apple pour être reconnue.';
+  $('planeInfo').className = db.plane ? 'small' : 'warn';
+}
+$('planeOpt').addEventListener('change', () => { db.plane = $('planeOpt').checked; save(); renderPlaneInfo(); });
+function renderKidAdmin() {
+  const box = $('kidAdmin');
+  box.replaceChildren();
+  if (!db.kids.length) { box.append(el('p', 'small', 'Aucun enfant pour l’instant.')); return; }
+  for (const k of db.kids) {
+    const row = el('div', 'kid-row');
+    const n = el('span', 'nm', k.name);
+    const ren = el('button', 'link', 'Renommer');
+    ren.addEventListener('click', () => {
+      const v = (prompt('Nouveau prénom', k.name) || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+      if (v && !db.kids.some((x) => x !== k && x.name.toLowerCase() === v.toLowerCase())) { k.name = v; save(); renderKidAdmin(); }
+    });
+    const del = el('button', 'link', 'Supprimer');
+    del.addEventListener('click', () => {
+      if (!confirm(`Supprimer ${k.name} et ses progrès de cet iPad ?`)) return;
+      db.kids = db.kids.filter((x) => x !== k);
+      db.hist = db.hist.filter((h) => h.kid !== k.id);
+      if (db.kid === k.id) db.kid = db.kids.length ? db.kids[0].id : null;
+      save(); renderKidAdmin();
+    });
+    row.append(n, ren, del);
+    box.append(row);
+  }
+}
+$('paBack').addEventListener('click', () => { if (parentsFrom === 'library' && kidOf()) openLibrary(); else openWho(); });
+
+// ---------- Démarrage ----------
+if (db.kids.length === 1 && kidOf()) openLibrary(); else openWho();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>

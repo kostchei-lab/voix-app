@@ -38,6 +38,11 @@ Les notes de projet et les recherches sont ailleurs, dans un dépôt privé.
 - **`poesies/`, Mes poésies** (iPad, enfants de 7 à 10 ans) : apprendre une poésie en trois étapes (je lis, avec des trous,
   par cœur). L'iPad suit le texte mot à mot (reconnaissance vocale de Safari), souffle une lettre puis le mot quand on
   bloque, marque les mots sautés et donne des étoiles. Poésies ajoutées par le parent, gardées sur l'iPad.
+  Version 0.2.0 (4 décembre 2026) : suivi de la voix repris de Répétition (mots de même son, nombres, élisions, « euh »,
+  doublons de Safari ; mot « presque » juste en violet, sans pénalité ; un vers oublié est retrouvé plus loin) ; un profil
+  par enfant (« Qui récite ? ») ; mode avion demandé avant chaque séance (la page vérifie qu'elle n'atteint plus le site,
+  `ping.txt`, jamais servi par la copie hors connexion) ; import PDF, Word, texte (pdf.js de `repetition/lib/`), strophes
+  gardées ; page « Pour les parents » avec un rapport d'essai à copier (des nombres seulement).
 - **`souffleur/`, Souffleur** (iPhone, théâtre), phase « travailler le jeu » : la lecture de Claude (mots à appuyer,
   respirations, intention, conseil) à côté de chaque réplique, et pour chaque prise le débit, les pauses, la mélodie
   (étendue, fin montante ou descendante) et le volume, avec réécoute et rappel de la prise précédente. Réutilise le micro

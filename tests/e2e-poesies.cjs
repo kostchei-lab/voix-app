@@ -1,12 +1,15 @@
-// Test de bout en bout de « Mes poésies » avec une reconnaissance simulée.
+// Test de bout en bout de « Mes poésies » 0.2.0 avec une reconnaissance simulée et une coupure du réseau simulée.
 // Usage : node tests/e2e-poesies.cjs <racine du dépôt voix-app> <dossier-captures>
 const { chromium } = require('playwright');
 const http = require('http');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
+const zlib = require('zlib');
 const [root, shots] = process.argv.slice(2);
 const ROOT = path.resolve(root);
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json' };
+fs.mkdirSync(shots, { recursive: true });
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.webmanifest': 'application/manifest+json', '.txt': 'text/plain' };
 const srv = http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p.endsWith('/')) p += 'index.html';
@@ -15,7 +18,46 @@ const srv = http.createServer((req, res) => {
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
   fs.createReadStream(f).pipe(res);
 });
+
+// ---------- Fichiers à importer : une poésie inventée pour les tests ----------
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'poesies-'));
+const INV = { title: 'Les trois chats', author: 'Lucie Martin', verses: [['Les 3 petits chats du voisin', 'Dorment au soleil du matin,', 'L’un sur le mur, l’autre au jardin,'], ['Et le dernier, tout près du pain,', 'Rêve à la souris de demain.']] };
+const TXT = path.join(tmp, 'chats.txt');
+fs.writeFileSync(TXT, `${INV.title}\n${INV.author}\n\n${INV.verses.map((s) => s.join('\n')).join('\n\n')}\n`);
+const CRC = Array.from({ length: 256 }, (_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const crc32 = (b) => { let c = 0xFFFFFFFF; for (const x of b) c = CRC[(c ^ x) & 0xFF] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; };
+function zip(files) {
+  const locals = [], centrals = [];
+  let off = 0;
+  for (const { name, data } of files) {
+    const nb = Buffer.from(name), comp = zlib.deflateRawSync(data), crc = crc32(data);
+    const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(8, 8);
+    lh.writeUInt32LE(crc, 14); lh.writeUInt32LE(comp.length, 18); lh.writeUInt32LE(data.length, 22); lh.writeUInt16LE(nb.length, 26);
+    const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(20, 4); ch.writeUInt16LE(20, 6); ch.writeUInt16LE(8, 10);
+    ch.writeUInt32LE(crc, 16); ch.writeUInt32LE(comp.length, 20); ch.writeUInt32LE(data.length, 24); ch.writeUInt16LE(nb.length, 28); ch.writeUInt32LE(off, 42);
+    locals.push(lh, nb, comp); centrals.push(ch, nb);
+    off += 30 + nb.length + comp.length;
+  }
+  const cd = Buffer.concat(centrals);
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(files.length, 8); end.writeUInt16LE(files.length, 10);
+  end.writeUInt32LE(cd.length, 12); end.writeUInt32LE(off, 16);
+  return Buffer.concat([...locals, cd, end]);
+}
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+// Word : un paragraphe par strophe, vers séparés par Maj + Entrée (<w:br/>), le titre en deux morceaux.
+const wp = (runs) => `<w:p>${runs}</w:p>`;
+const wr = (t) => `<w:r><w:t xml:space="preserve">${esc(t)}</w:t></w:r>`;
+const DOCX = path.join(tmp, 'chats.docx');
+fs.writeFileSync(DOCX, zip([
+  { name: '[Content_Types].xml', data: Buffer.from('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>') },
+  { name: 'word/document.xml', data: Buffer.from(`<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>${
+    wp(wr('Les trois ') + wr('chats')) + wp(wr(INV.author)) + wp('') + INV.verses.map((s) => wp(s.map((v, i) => (i ? '<w:r><w:br/></w:r>' : '') + wr(v)).join(''))).join(wp(''))
+  }</w:body></w:document>`) },
+]));
+const PDF = path.join(tmp, 'chats.pdf');
+
 const FAKE = `
+  window.__TIMING = { stall: 500, step: 400, first: 200, deaf: 3000, ping: 800, recheck: 600 };
   window.__recs = [];
   class FakeRec {
     constructor() { window.__rec = this; window.__recs.push(this); this.results = []; }
@@ -31,120 +73,269 @@ const FAKE = `
     r.onresult && r.onresult({ results: r.results });
   };
   window.__end = () => { const r = window.__rec; r.onend && r.onend(); };
+  window.__err = (code) => { const r = window.__rec; r.onerror && r.onerror({ error: code }); r.onend && r.onend(); };
 `;
+const plain = (l) => l.replace(/[«»:;!?.,…]/g, ' ').replace(/\s+/g, ' ').trim();
+// Ce qui ne doit jamais figurer dans le rapport : mots de la poésie, titres, prénoms.
+const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 'Tom', 'chats', 'Lucie', 'La Fontaine'];
 
 (async () => {
   await new Promise((r) => srv.listen(0, '127.0.0.1', r));
-  const url = `http://localhost:${srv.address().port}/poesies/`;
+  const base = `http://localhost:${srv.address().port}`;
+  const url = `${base}/poesies/`;
   const browser = await chromium.launch();
   const out = [];
   const check = (c, m) => out.push((c ? 'OK   ' : 'ÉCHEC ') + m);
+  {
+    const p = await browser.newPage();
+    await p.setContent(`<html><body style="font: 16px serif; margin: 40px"><p style="font-size:22px">${INV.title}</p><p>${INV.author}</p>${INV.verses.map((s) => `<p style="margin:28px 0 0">${s.map(esc).join('<br>')}</p>`).join('')}</body></html>`);
+    await p.pdf({ path: PDF, format: 'A5' });
+    await p.close();
+  }
+
   let first = true;
   for (const [scheme, width, height] of [['light', 820, 1180], ['dark', 390, 844], ['light', 1280, 900]]) {
     const tag = `[${scheme} ${width}]`;
     const ctx = await browser.newContext({ viewport: { width, height }, colorScheme: scheme });
+    await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
     await ctx.addInitScript(FAKE);
     const page = await ctx.newPage();
-    const errors = [];
+    const errors = [], outside = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
-    page.on('dialog', (d) => d.accept());
+    page.on('console', (m) => { if (m.type() === 'error' && !/ERR_INTERNET_DISCONNECTED|Failed to load resource/.test(m.text())) errors.push(m.text()); });
+    page.on('dialog', (d) => d.accept(d.type() === 'prompt' ? 'Zoé' : undefined));
+    page.on('request', (r) => { if (!r.url().startsWith(base) && !r.url().startsWith('data:') && !r.url().startsWith('blob:')) outside.push(r.url()); });
     await page.goto(url);
     const text = (s) => page.$eval(s, (n) => n.textContent);
     const say = (t, f = true) => page.evaluate(([a, b]) => window.__say(a, b), [t, f]);
     const count = (sel) => page.$$eval(sel, (n) => n.length);
-    const poemWords = await page.evaluate(() => {
-      const lines = JSON.parse(JSON.stringify(EXAMPLE.text)).split('\n');
-      return lines.map((l) => l.replace(/[«»:;!?.,]/g, ' ').replace(/\s+/g, ' ').trim());
-    });
-    const all = poemWords.join(' ');
-    check((await text('#list')).includes('Le Corbeau et le Renard') && (await text('#list')).includes('nouvelle'), `${tag} bibliothèque avec la poésie d’exemple`);
+    const visible = (s) => page.$eval(s, (n) => !n.hidden);
+    const listening = () => page.waitForFunction(() => document.querySelector('#status').textContent.includes('je t’écoute'));
+    const verses = await page.evaluate(() => EXAMPLE.text.split('\n'));
+    const pw = verses.map(plain);
+    const all = pw.join(' ');
 
-    // Étape 1 : je lis ; une coupure de l'écoute par l'iPad est relancée sans perdre la place
+    // Qui récite ? (aucun enfant au départ)
+    check((await text('#whoTitle')) === 'Qui va réciter ?' && (await visible('#kidForm')), `${tag} premier lancement : on demande le prénom`);
+    if (width === 820) await page.screenshot({ path: `${shots}/${scheme}-${width}-qui.png` });
+    await page.fill('#kidName', 'Léa');
+    await page.click('#kidForm button[type=submit]');
+    check((await text('#libTitle')) === 'Les poésies de Léa' && (await text('#list')).includes('nouvelle'), `${tag} bibliothèque de Léa, poésie d’exemple nouvelle`);
+
+    // Étape 1 : je lis. Connecté → on demande le mode avion ; hors ligne → la séance démarre
     await page.click('.poem-card');
     check((await page.getAttribute('#step-lire', 'aria-pressed')) === 'true' && (await count('.poem .w.mask')) === 0, `${tag} étape « Je lis », texte visible`);
+    check((await text('#poem')).includes('Maître corbeau, sur un arbre perché,'), `${tag} texte de l’exemple aligné sur la source`);
     await page.click('#go');
-    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('je t’écoute'));
-    await say(poemWords.slice(0, 2).join(' '));
+    await page.waitForSelector('#plane:not([hidden])');
+    check((await text('#planeMsg')).includes('encore connecté') && (await page.evaluate(() => window.__recs.length)) === 0, `${tag} connecté : mode avion demandé, micro pas ouvert`);
+    if (width !== 1280) await page.screenshot({ path: `${shots}/${scheme}-${width}-avion.png` });
+    await ctx.setOffline(true);
+    await page.click('#planeOk');
+    await listening();
+    check(!(await visible('#plane')), `${tag} hors ligne : la séance démarre`);
+    await say(pw.slice(0, 2).join(' '));
     const d1 = await count('.poem .w.done');
     check(d1 === 12, `${tag} deux vers suivis : ${d1} mots verts`);
     await page.evaluate(() => window.__end());
     await page.waitForTimeout(50);
     check((await page.evaluate(() => window.__recs.length)) === 2, `${tag} écoute relancée après une coupure`);
-    await say(poemWords.slice(2).join(' '));
+    // doublon de Safari : le second résultat redonne tout le premier
+    await say(pw.slice(2, 5).join(' '));
+    await say(pw.slice(2, 8).join(' '));
+    check((await count('.poem .w.done')) === (await page.evaluate(() => words.filter((w) => w.li < 8).length)), `${tag} doublon de Safari absorbé (${await count('.poem .w.done')} mots verts)`);
+    await say(pw.slice(8).join(' '));
     await page.waitForSelector('#bravo:not([hidden])');
     check((await text('#bravo')).includes('Bravo, sans aucune aide') && (await count('#bravo .stars .off')) === 0, `${tag} fin de l’étape 1 : 3 étoiles`);
     if (width === 820) await page.screenshot({ path: `${shots}/${scheme}-${width}-bravo.png` });
 
-    // Étape 2 : avec des trous ; un mot oublié (« perché ») est marqué sauté
+    // Étape 2 : avec des trous ; « perché » oublié (sauté), « ces » dit « ses » (même son), « plumage » mal compris (presque)
     await page.click('#bravo button');
     check((await page.getAttribute('#step-trous', 'aria-pressed')) === 'true' && (await count('.poem .w.mask')) > 20, `${tag} étape « Avec des trous » : ${await count('.poem .w.mask')} mots cachés`);
     await page.click('#go');
-    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('je t’écoute'));
-    await say(all.replace('arbre perché', 'arbre'));
+    await listening();
+    await say(all.replace('arbre perché', 'arbre').replace('de ces bois', 'de ses bois').replace('votre plumage', 'votre plumache'));
     await page.waitForSelector('#bravo:not([hidden])');
-    check((await text('#bravo')).includes('1 mot sauté') && (await count('.poem .w.skip')) === 1, `${tag} un mot sauté, en orange, 2 étoiles`);
+    const tb = await text('#bravo');
+    check(tb.includes('1 mot sauté') && (await count('.poem .w.skip')) === 1, `${tag} un mot sauté, en orange, 2 étoiles`);
+    check((await count('.poem .w.approx')) === 1 && (await page.$eval('.poem .w.approx', (n) => n.textContent)).startsWith('plumage'), `${tag} « plumache » : mot presque juste, en violet, sans pénalité`);
 
-    // Étape 3 : par cœur ; le souffleur donne une lettre, puis deux
+    // Étape 3 : par cœur ; le souffleur donne la première lettre, puis le début du mot
     await page.click('#bravo button');
     check((await count('.poem .w.mask')) === (await count('.poem .w')), `${tag} étape « Par cœur » : tout est caché`);
     await page.click('#go');
-    await page.waitForFunction(() => document.querySelector('#status').textContent.includes('je t’écoute'));
-    await say(poemWords[0]);
-    await page.waitForTimeout(3500);
+    await listening();
+    await say(pw[0]);
+    await page.waitForFunction(() => document.querySelector('#bubble').textContent.includes('Ça commence'));
     const b1 = await text('#bubble');
-    check(b1.includes('Ça commence par « T »'), `${tag} souffleur après 3 s : ${b1}`);
-    await page.waitForTimeout(2400);
+    check(b1.includes('« T… »'), `${tag} souffleur : ${b1}`);
+    await page.waitForFunction(() => document.querySelector('#bubble').textContent.includes('Ten'));
     const b2 = await text('#bubble');
-    check(b2.includes('« Te »'), `${tag} puis une lettre de plus : ${b2}`);
+    check(b2.includes('« Ten… »'), `${tag} puis le début du mot : ${b2}`);
     if (width !== 1280) await page.screenshot({ path: `${shots}/${scheme}-${width}-souffleur.png` });
-    await say(poemWords.slice(1).join(' '));
+    await say(pw.slice(1).join(' '));
     await page.waitForSelector('#bravo:not([hidden])');
     check((await text('#bravo')).includes('1 mot soufflé') && (await count('.poem .w.hinted')) === 1, `${tag} fin par cœur : 1 mot soufflé (en bleu)`);
 
     if (first) {
-      // Plus rien d'entendu pendant 15 s : pause, puis « Je continue » reprend à la même place
+      // Un vers entier oublié : on le retrouve plus loin, ses 6 mots sont sautés
       await page.click('#go');
-      await page.waitForFunction(() => document.querySelector('#status').textContent.includes('je t’écoute'));
-      await say(poemWords.slice(0, 3).join(' '));
-      await page.waitForFunction(() => !document.querySelector('#resume').hidden, null, { timeout: 20000 });
-      check((await text('#status')).includes('Je n’entends plus rien'), `${tag} pause après 15 s de silence`);
-      await page.click('#resume');
-      await page.waitForFunction(() => document.querySelector('#status').textContent.includes('je t’écoute'));
-      await say(poemWords.slice(3).join(' '));
+      await listening();
+      await say(pw.slice(0, 2).join(' ') + ' ' + pw.slice(3).join(' '));
       await page.waitForSelector('#bravo:not([hidden])');
-      check((await text('#bravo')).includes('aucun mot sauté'), `${tag} reprise à la même place, fin sans mot sauté`);
+      check((await count('.poem .w.skip')) === 6, `${tag} un vers oublié : ${await count('.poem .w.skip')} mots sautés, la suite est suivie`);
 
-      // Ajout d'une poésie
-      await page.click('#rdBack');
-      await page.click('#addBtn');
-      await page.fill('#edTitle', 'Essai');
-      await page.fill('#edText', 'Il pleut sur la ville\nComme il pleut sur mon cœur');
-      await page.click('#edSave');
-      check((await text('#rdTitle')) === 'Essai' && (await count('.poem .l')) === 2, `${tag} poésie ajoutée, deux vers`);
+      // Élision : le souffleur donne « l’o… » pour « l’odeur »
       await page.click('#go');
-      await page.waitForFunction(() => document.querySelector('#status').textContent.includes('je t’écoute'));
-      await say('il pleut sur la ville comme il pleut sur mon cœur');
+      await listening();
+      await say(pw.slice(0, 2).join(' ') + ' Maître renard par');
+      await page.waitForFunction(() => document.querySelector('#bubble').textContent.includes('Ça commence'));
+      check((await text('#bubble')).includes('« l’o… »'), `${tag} souffleur sur une élision : ${await text('#bubble')}`);
+      // Silence : pause, puis « Je continue » (toujours hors ligne) reprend à la même place
+      await page.waitForFunction(() => !document.querySelector('#resume').hidden, null, { timeout: 10000 });
+      check((await text('#status')).includes('Je n’entends plus rien'), `${tag} pause après un long silence`);
+      await page.click('#resume');
+      await listening();
+      await say('l’odeur alléché ' + pw.slice(3).join(' '));
       await page.waitForSelector('#bravo:not([hidden])');
-      check((await text('#bravo')).includes('Bravo'), `${tag} « cœur » reconnu (œ)`);
+      check((await count('.poem .w.skip')) === 0, `${tag} reprise à la même place, fin sans mot sauté`);
+
+      // Reconnexion pendant la séance : pause, « Je continue » redemande le mode avion
+      await page.click('#go');
+      await listening();
+      await say(pw[0]);
+      await ctx.setOffline(false);
+      await page.waitForFunction(() => document.querySelector('#status').textContent.includes('reconnecté'), null, { timeout: 5000 });
+      check(true, `${tag} reconnexion pendant la séance : pause`);
+      await page.click('#resume');
+      await page.waitForSelector('#plane:not([hidden])');
+      check(true, `${tag} « Je continue » connecté : mode avion redemandé`);
+      await ctx.setOffline(true);
+      await page.click('#planeOk');
+      await listening();
+      await page.click('#stop');
+
+      // Sans Internet, la reconnaissance échoue : message clair, pas de relance en boucle
+      await page.click('#go');
+      await listening();
+      const n0 = await page.evaluate(() => window.__recs.length);
+      await page.evaluate(() => window.__err('network'));
+      await page.waitForTimeout(100);
+      check((await text('#status')).includes('Sans Internet') && (await page.evaluate(() => window.__recs.length)) === n0, `${tag} erreur « network » hors ligne : message, pas de relance`);
+      await page.click('#stop');
+      // Rien reçu du tout, hors ligne : on prévient que l'iPad ne sait peut-être pas écouter sans Internet
+      await page.click('#go');
+      await listening();
+      await page.waitForFunction(() => !document.querySelector('#resume').hidden, null, { timeout: 10000 });
+      check((await text('#status')).includes('sans Internet'), `${tag} rien reçu hors ligne : ${await text('#status')}`);
+      await page.click('#stop');
+      await ctx.setOffline(false);
+
+      // Deuxième enfant : progrès séparés
       await page.click('#rdBack');
+      await page.click('#libWho');
+      await page.click('#kidAdd');
+      await page.fill('#kidName', 'Tom');
+      await page.click('#kidForm button[type=submit]');
+      check((await text('#libTitle')) === 'Les poésies de Tom' && (await text('#list')).includes('nouvelle'), `${tag} deuxième enfant : ses propres progrès`);
+      await page.click('#libWho');
+      check((await count('#kids .kid-card')) === 2, `${tag} « Qui récite ? » : deux enfants`);
+      await page.click('#kids .kid-card:first-child');
+      check((await text('#list')).includes('Par cœur'), `${tag} retour à Léa : ses étoiles`);
+
+      // Import : texte, Word, PDF (titre, auteur, strophes, nombre en chiffres)
+      for (const [f, kind] of [[TXT, 'texte'], [DOCX, 'Word'], [PDF, 'PDF']]) {
+        await page.click('#addBtn');
+        await page.setInputFiles('#edFile', f);
+        await page.waitForFunction(() => /Fichier lu|n’arrive|aucun/.test(document.querySelector('#edFileMsg').textContent), null, { timeout: 15000 });
+        const got = await page.evaluate(() => ({ t: edTitle.value, a: edAuthor.value, x: edText.value, m: edFileMsg.textContent }));
+        const want = INV.verses.map((s) => s.join('\n')).join('\n\n');
+        check(got.t === INV.title && got.a === INV.author && got.x === want, `${tag} import ${kind} : titre, auteur, 5 vers, 2 strophes${got.x === want ? '' : ' — ' + JSON.stringify(got)}`);
+        if (kind === 'PDF') break;
+        await page.click('#edBack');
+      }
+      if (width === 820) await page.screenshot({ path: `${shots}/${scheme}-${width}-ajout.png` });
+      await page.click('#edSave');
+      check((await text('#rdTitle')) === INV.title && (await count('.poem .l')) === 5 && (await count('.poem .gap')) === 1, `${tag} poésie importée : 5 vers, un blanc entre les strophes`);
+      await ctx.setOffline(true);
+      await page.click('#go');
+      await listening();
+      await say('les trois petits chats du voisin dorment au soleil du matin l\'un sur le mur l\'autre au jardin et le dernier tout près du pain rêve à la souris de demain');
+      await page.waitForSelector('#bravo:not([hidden])');
+      check((await text('#bravo')).includes('Bravo'), `${tag} « 3 » du texte dit « trois » : reconnu`);
+      await ctx.setOffline(false);
+
+      // Pour les parents : rapport sans aucun mot, réglage du mode avion
+      await page.click('#rdBack');
+      await page.click('#libParents');
+      check(await page.$eval('#planeOpt', (n) => n.checked), `${tag} parents : mode avion demandé par défaut`);
+      const rep = await page.$eval('#report', (n) => n.value);
+      const leaks = FORBIDDEN.filter((w) => rep.includes(w));
+      check(rep.includes('Séance 1') && rep.includes('network') && rep.includes('rien reçu') && rep.includes('connexion') && rep.includes('doublons 1'), `${tag} rapport : séances, erreurs, pauses, doublon`);
+      check(leaks.length === 0, `${tag} rapport sans texte ni prénom${leaks.length ? ' — trouvé : ' + leaks.join(', ') : ''}`);
+      await page.click('#copyReport');
+      await page.waitForFunction(() => document.querySelector('#reportMsg').textContent);
+      check((await text('#reportMsg')).includes('Copié'), `${tag} rapport copié`);
+      await page.screenshot({ path: `${shots}/${scheme}-${width}-parents.png`, fullPage: true });
+      await page.click('#planeOpt');
+      check((await text('#planeInfo')).includes('Attention'), `${tag} mode avion décoché : avertissement`);
+      await page.click('#paBack');
+      await page.click('.poem-card');
+      await page.click('#go');
+      await listening();
+      check(!(await visible('#plane')), `${tag} sans mode avion demandé : la séance démarre connectée`);
+      await page.click('#stop');
+      await page.click('#rdBack');
+      await page.click('#libParents');
+      await page.click('#planeOpt');
+      await page.click('#paBack');
     } else await page.click('#rdBack');
 
-    // Rechargement : les étoiles et les poésies sont gardées ; suppression
+    // Rechargement : enfants, étoiles et poésies gardés ; suppression
+    await ctx.setOffline(false);
     await page.reload();
+    if (first) {
+      check((await count('#kids .kid-card')) === 2, `${tag} après rechargement : « Qui récite ? » avec deux enfants`);
+      await page.click('#kids .kid-card:first-child');
+    }
     const lib = await text('#list');
-    check(lib.includes('Par cœur') && (first ? lib.includes('Essai') : true), `${tag} progrès gardés après rechargement`);
+    check(lib.includes('Par cœur') && (first ? lib.includes(INV.title) : true), `${tag} progrès gardés après rechargement`);
     if (first) {
       await page.click('.poem-card:nth-child(2)');
       await page.click('#delBtn');
-      check(!(await text('#list')).includes('Essai'), `${tag} suppression d’une poésie`);
+      check(!(await text('#list')).includes(INV.title), `${tag} suppression d’une poésie`);
+      await page.click('#libParents');
+      await page.click('#kidAdmin .kid-row:last-child button:first-of-type');
+      check((await text('#kidAdmin')).includes('Zoé'), `${tag} parents : enfant renommé`);
+      await page.click('#kidAdmin .kid-row:last-child button:last-of-type');
+      check(!(await text('#kidAdmin')).includes('Zoé'), `${tag} parents : enfant supprimé`);
+      await page.click('#paBack');
     }
     await page.screenshot({ path: `${shots}/${scheme}-${width}-bibliotheque.png` });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
     check(!overflow, `${tag} pas de défilement horizontal`);
+    check(outside.length === 0, `${tag} aucune requête hors du site ${outside.join(' ')}`);
     check(errors.length === 0, `${tag} aucune erreur JavaScript ${errors.join(' | ')}`);
     await ctx.close();
     first = false;
+  }
+
+  // Reprise des données de la version 0.1.0 : l'historique va à « Enfant 1 »
+  {
+    const ctx = await browser.newContext({ viewport: { width: 820, height: 1180 } });
+    await ctx.addInitScript(FAKE);
+    const page = await ctx.newPage();
+    await page.goto(url);
+    await page.evaluate(() => {
+      localStorage.clear();
+      localStorage.setItem('poesies-v1', JSON.stringify({ poems: [{ id: 'exemple-corbeau', title: 'Le Corbeau et le Renard', author: 'Jean de La Fontaine', text: 'Maître Corbeau, sur un arbre perché,', history: [{ date: '2026-11-30T10:00:00Z', step: 'coeur', stars: 2, hints: 1, skipped: 0, dur: 40 }] }, { id: 'pabc', title: 'Ma poésie', author: '', text: 'Un vers\nDeux vers', history: [] }] }));
+    });
+    await page.reload();
+    const lib = await page.$eval('#list', (n) => n.textContent);
+    const st = await page.evaluate(() => ({ old: localStorage.getItem('poesies-v1'), v2: JSON.parse(localStorage.getItem('poesies-v2')) }));
+    check((await page.$eval('#libTitle', (n) => n.textContent)) === 'Les poésies de Enfant 1' && lib.includes('Par cœur') && lib.includes('Ma poésie'), '[reprise 0.1.0] historique et poésies repris pour « Enfant 1 »');
+    check(st.old === null && st.v2.poems[0].text.startsWith('Maître corbeau'), '[reprise 0.1.0] ancienne mémoire effacée, exemple mis à jour');
+    await ctx.close();
   }
   await browser.close();
   srv.close();
