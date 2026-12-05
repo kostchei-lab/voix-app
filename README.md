@@ -43,6 +43,20 @@ Les notes de projet et les recherches sont ailleurs, dans un dépôt privé.
   par enfant (« Qui récite ? ») ; mode avion demandé avant chaque séance (la page vérifie qu'elle n'atteint plus le site,
   `ping.txt`, jamais servi par la copie hors connexion) ; import PDF, Word, texte (pdf.js de `repetition/lib/`), strophes
   gardées ; page « Pour les parents » avec un rapport d'essai à copier (des nombres seulement).
+  **Version 0.2.1 (5 décembre 2026)**, après le premier essai sur iPhone en mode avion (après « J'arrête » et un changement
+  d'étape, micro ouvert mais plus aucun mot reconnu ; mots bien dits marqués en orange ou en violet) :
+  - une seule écoute, ouverte au premier « Je commence » et gardée d'une séance à l'autre (autre étape, « Recommencer »,
+    « Je continue ») ; fermée écran éteint, Internet revenu, ou après 3 minutes sans séance ; avant de la rouvrir, la page
+    attend la fin de la précédente ; une écoute rouverte qui ne reçoit rien est signalée, avec « Réveiller l'écoute »
+    (la page se recharge sur la même poésie et la même étape) ;
+  - mots jugés moins sévèrement : clé « à l'oreille » plus complète (maître / mètre, tint / teint, en / an, un / hein,
+    renard / renards, vers / ver / vert, hé / eh), petit mot seul que la dictée a avalé compté dit, marque orange ou violette
+    des derniers mots montrée une fois la dictée posée, plus de recollage « renard s' » = « renards ». Sur des récitations
+    justes simulées avec une dictée imparfaite (4 poèmes du domaine public, `tests/mesure-poesies.cjs`) : récitations sans
+    rien d'orange 11,8 % → 95,6 %, mots marqués sautés à tort 2,27 → 0,06 pour 100 mots ; vrais mots sautés trouvés
+    98,1 % → 97,0 %, vrais mots remplacés 97,5 % → 97,5 % ;
+  - rapport : écoute gardée ou rouverte, résultats reçus par ouverture, petits mots accordés ; option « Mots du Corbeau »
+    (l'exemple du domaine public seulement) : mots marqués et ce que l'iPad a entendu.
 - **`souffleur/`, Souffleur** (iPhone, théâtre), phase « travailler le jeu » : la lecture de Claude (mots à appuyer,
   respirations, intention, conseil) à côté de chaque réplique, et pour chaque prise le débit, les pauses, la mélodie
   (étendue, fin montante ou descendante) et le volume, avec réécoute et rappel de la prise précédente. Réutilise le micro
@@ -74,7 +88,8 @@ Les notes de projet et les recherches sont ailleurs, dans un dépôt privé.
   M sur huit échanges, page rechargée, lecteur ordinaire puis lecteur de la page, micro de la page seul sans la
   reconnaissance d'Apple, écouteurs, mode avion pour savoir si la reconnaissance se fait sur l'iPhone).
 
-Tests : `npm test` (dont les mesures de Souffleur), `node tests/e2e-poesies.cjs . <captures>`,
+Tests : `npm test` (dont les mesures de Souffleur), `node tests/e2e-poesies.cjs . <captures>` (dont une écoute qui devient sourde
+quand on la rouvre), `node tests/mesure-poesies.cjs poesies/index.html [<autre version>] [--exemples]` (suivi de Poésies sur des récitations simulées),
 `node tests/e2e-souffleur-test.cjs . <captures>` (page de test v5.1), `node tests/e2e-repetition.cjs . <captures>` (Répétition, scène inventée seulement),
 `node tests/e2e-repetition-textes.cjs . <captures>` (Répétition 0.2 : formats de textes, dictée imparfaite, Word, PDF, séances ; textes inventés seulement),
 `node tests/e2e-repetition-voix.cjs . <captures>` (Répétition 0.3 : signal à voix haute, synthèse simulée),

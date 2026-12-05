@@ -1,4 +1,5 @@
-// Test de bout en bout de « Mes poésies » 0.2.0 avec une reconnaissance simulée et une coupure du réseau simulée.
+// Test de bout en bout de « Mes poésies » 0.2.1 avec une reconnaissance simulée et une coupure du réseau simulée.
+// La reconnaissance simulée peut devenir sourde quand on la rouvre (window.__deafFrom), comme sur l'iPhone à l'essai de la 0.2.0.
 // Usage : node tests/e2e-poesies.cjs <racine du dépôt voix-app> <dossier-captures>
 const { chromium } = require('playwright');
 const http = require('http');
@@ -57,17 +58,19 @@ fs.writeFileSync(DOCX, zip([
 const PDF = path.join(tmp, 'chats.pdf');
 
 const FAKE = `
-  window.__TIMING = { stall: 500, step: 400, first: 200, deaf: 3000, ping: 800, recheck: 600, lastWord: 300, planePoll: 300 };
+  window.__TIMING = { stall: 500, step: 400, first: 200, deaf: 3000, ping: 800, recheck: 600, lastWord: 300, planePoll: 300, idle: 60000, sourde: 1500, settle: 300 };
   window.__recs = [];
   class FakeRec {
-    constructor() { window.__rec = this; window.__recs.push(this); this.results = []; }
+    constructor() { window.__rec = this; window.__recs.push(this); this.results = []; this.deaf = window.__recs.length > (window.__deafFrom ?? Infinity); }
     start() { setTimeout(() => { this.onstart && this.onstart(); this.onaudiostart && this.onaudiostart(); }, 10); }
-    stop() { setTimeout(() => this.onend && this.onend(), 10); }
+    stop() { this.stopped = true; setTimeout(() => this.onend && this.onend(), 10); }
+    abort() { this.aborted = true; setTimeout(() => this.onend && this.onend(), 10); }
   }
   window.webkitSpeechRecognition = FakeRec;
   window.SpeechRecognition = FakeRec;
   window.__say = (text, final = true) => {
-    const r = window.__rec; const item = [{ transcript: text }]; item.isFinal = final;
+    const r = window.__rec; if (r.deaf) return;
+    const item = [{ transcript: text }]; item.isFinal = final;
     if (r.results.length && !r.results[r.results.length - 1].isFinal) r.results.pop();
     r.results.push(item);
     r.onresult && r.onresult({ results: r.results });
@@ -176,8 +179,27 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
     await say(pw.slice(1).join(' '));
     await page.waitForSelector('#bravo:not([hidden])');
     check((await text('#bravo')).includes('1 mot soufflé') && (await count('.poem .w.hinted')) === 1, `${tag} fin par cœur : 1 mot soufflé (en bleu)`);
+    check((await page.evaluate(() => window.__recs.length)) === 2 && (await visible('#micInfo')), `${tag} trois étapes avec la même écoute (aucune réouverture), micro ouvert signalé entre les séances`);
 
     if (first) {
+      // Dictée hors ligne : homophones (« mètre », « teint », « eh ») et petit mot avalé (« en ») : rien de marqué, 3 étoiles
+      await page.click('#step-lire');
+      await page.click('#go');
+      await listening();
+      await say(all.replace('Maître corbeau', 'mètre corbeau').replace('Tenait en son', 'Tenait son').replace('Lui tint', 'lui teint').replace('Hé bonjour', 'eh bonjour'));
+      await page.waitForSelector('#bravo:not([hidden])');
+      const marked = await count('.poem .w.skip, .poem .w.other, .poem .w.approx');
+      check(marked === 0 && (await text('#bravo')).includes('Bravo, sans aucune aide'), `${tag} homophones et petit mot avalé par la dictée : ${marked} mot marqué, 3 étoiles`);
+      // Mot faux pendant qu'on parle : sa marque orange attend que la dictée se pose
+      await page.click('#go');
+      await listening();
+      await say(pw[0] + ' tenait en son bec un gâteau maître renard', false);
+      const pend = await count('.poem .w.pend'), early = await count('.poem .w.other');
+      await page.waitForTimeout(700);
+      check(pend === 1 && early === 0 && (await count('.poem .w.other')) === 1, `${tag} mot faux : marque orange montrée une fois la dictée posée (${pend} en attente, puis ${await count('.poem .w.other')})`);
+      await page.click('#stop');
+      await page.click('#step-coeur');
+
       // Un vers entier oublié : on le retrouve plus loin, ses 6 mots sont sautés
       await page.click('#go');
       await listening();
@@ -201,11 +223,14 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
       // Silence : pause, puis « Je continue » (toujours hors ligne) reprend à la même place
       await page.waitForFunction(() => !document.querySelector('#resume').hidden, null, { timeout: 10000 });
       check((await text('#status')).includes('Je n’entends plus rien'), `${tag} pause après un long silence`);
+      const rp = await page.evaluate(() => window.__recs.length);
+      await say('lui tint à peu près ce langage'); // dit pendant la pause : ne compte pas
       await page.click('#resume');
       await listening();
+      check((await page.evaluate(() => window.__recs.length)) === rp, `${tag} « Je continue » sans rouvrir l’écoute`);
       await say('l’odeur alléché ' + pw.slice(3).join(' '));
       await page.waitForSelector('#bravo:not([hidden])');
-      check((await count('.poem .w.skip')) === 0, `${tag} reprise à la même place, fin sans mot sauté`);
+      check((await count('.poem .w.skip')) === 0, `${tag} reprise à la même place, fin sans mot sauté, mots dits pendant la pause ignorés`);
 
       // Reconnexion pendant la séance : pause, « Je continue » redemande le mode avion
       await page.click('#go');
@@ -213,7 +238,7 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
       await say(pw[0]);
       await ctx.setOffline(false);
       await page.waitForFunction(() => document.querySelector('#status').textContent.includes('reconnecté'), null, { timeout: 5000 });
-      check(true, `${tag} reconnexion pendant la séance : pause`);
+      check(await page.evaluate(() => !ear.open && window.__recs[window.__recs.length - 1].aborted), `${tag} reconnexion pendant la séance : pause, écoute fermée`);
       await page.click('#resume');
       await page.waitForSelector('#plane:not([hidden])');
       check(true, `${tag} « Je continue » connecté : mode avion redemandé`);
@@ -230,11 +255,21 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
       await page.waitForTimeout(100);
       check((await text('#status')).includes('Sans Internet') && (await page.evaluate(() => window.__recs.length)) === n0, `${tag} erreur « network » hors ligne : message, pas de relance`);
       await page.click('#stop');
-      // Rien reçu du tout, hors ligne : on prévient que l'iPad ne sait peut-être pas écouter sans Internet
+      // Écoute rouverte (coupure de l'iPhone) qui reste sourde : message, « Réveiller l'écoute » recharge la page au même endroit
       await page.click('#go');
       await listening();
-      await page.waitForFunction(() => !document.querySelector('#resume').hidden, null, { timeout: 10000 });
-      check((await text('#status')).includes('sans Internet'), `${tag} rien reçu hors ligne : ${await text('#status')}`);
+      await say(pw[0]);
+      const stepNow = await page.evaluate(() => step);
+      await page.evaluate(() => { window.__deafFrom = window.__recs.length; window.__end(); });
+      await page.waitForFunction(() => !document.querySelector('#wake').hidden, null, { timeout: 10000 });
+      check((await text('#status')).includes('n’entend plus') && (await visible('#wakeHelp')), `${tag} écoute rouverte sourde : ${await text('#status')}`);
+      await Promise.all([page.waitForEvent('load'), page.click('#wake')]);
+      await page.waitForFunction(() => document.querySelector('#status').textContent.includes('réveillée'));
+      check((await text('#rdTitle')) === 'Le Corbeau et le Renard' && (await page.evaluate(() => step)) === stepNow, `${tag} page réveillée : même poésie, même étape`);
+      await page.click('#go');
+      await listening();
+      await say(pw[0]);
+      check((await count('.poem .w.done')) === 6, `${tag} après le réveil : la voix est de nouveau suivie`);
       await page.click('#stop');
 
       // Étape 2 : pas d'aide sur un mot visible (« Tenait »)
@@ -245,6 +280,11 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
       await page.waitForTimeout(1200);
       check((await text('#bubble')) === '', `${tag} étape 2 : pas de souffleur sur un mot visible`);
       await page.click('#stop');
+      check(await visible('#micInfo'), `${tag} après « J’arrête » : micro encore ouvert, signalé`);
+      await page.evaluate(() => { T.idle = 300; armIdle(); });
+      await page.waitForTimeout(700);
+      check(!(await visible('#micInfo')) && (await page.evaluate(() => !ear.open && window.__rec.stopped)), `${tag} sans séance pendant T.idle : écoute fermée`);
+      await page.evaluate(() => { T.idle = 60000; });
       // Connecté : carte mode avion, puis retour ; la coupure du réseau ne lance rien en cachette
       await ctx.setOffline(false);
       const r0 = await page.evaluate(() => window.__recs.length);
@@ -328,12 +368,29 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
       check(await page.$eval('#planeOpt', (n) => n.checked), `${tag} parents : mode avion demandé par défaut`);
       const rep = await page.$eval('#report', (n) => n.value);
       const leaks = FORBIDDEN.filter((w) => rep.includes(w));
-      check(rep.includes('Séance 1') && rep.includes('network') && rep.includes('rien reçu') && rep.includes('connexion') && rep.includes('doublons 1'), `${tag} rapport : séances, erreurs, pauses, doublon`);
+      check(rep.includes('Séance 1') && rep.includes('network') && rep.includes('sourde') && rep.includes('connexion') && rep.includes('doublons 1')
+        && rep.includes('petits mots accordés 1') && rep.includes('gardée de la séance d’avant') && rep.includes('page réveillée') && /n° \d+ : 0/.test(rep), `${tag} rapport : séances, erreurs, pauses, doublon, écoute gardée, résultats par ouverture`);
       check(leaks.length === 0, `${tag} rapport sans texte ni prénom${leaks.length ? ' — trouvé : ' + leaks.join(', ') : ''}`);
       await page.click('#copyReport');
       await page.waitForFunction(() => document.querySelector('#reportMsg').textContent);
       check((await text('#reportMsg')).includes('Copié'), `${tag} rapport copié`);
       await page.screenshot({ path: `${shots}/${scheme}-${width}-parents.png`, fullPage: true });
+      // Option « Mots du Corbeau » : une séance du Corbeau avec un mot remplacé ; jamais les mots d'une autre poésie
+      await page.click('#detailOpt');
+      await page.click('#paBack');
+      await page.click('.poem-card');
+      await page.click('#step-lire');
+      await ctx.setOffline(true);
+      await page.click('#go');
+      await listening();
+      await say(all.replace('un fromage', 'un gâteau'));
+      await page.waitForSelector('#bravo:not([hidden])');
+      await ctx.setOffline(false);
+      await page.click('#rdBack');
+      await page.click('#libParents');
+      const rep2 = await page.$eval('#report', (n) => n.value);
+      check(rep2.includes('fromage → « gâteau » : dit autrement') && rep2.includes('entendu : Maître corbeau sur un arbre perché') && !['chats', 'Lucie', 'Léa', 'Tom', 'escargots'].some((w) => rep2.includes(w)), `${tag} option « Mots du Corbeau » : mots marqués et ce qui a été entendu, rien d’autre`);
+      await page.click('#detailOpt');
       await page.click('#planeOpt');
       check((await text('#planeInfo')).includes('Attention'), `${tag} mode avion décoché : avertissement`);
       await page.click('#paBack');
@@ -383,6 +440,23 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
     check(errors.length === 0, `${tag} aucune erreur JavaScript ${errors.join(' | ')}`);
     await ctx.close();
     first = false;
+  }
+
+  // Page neuve, hors ligne, rien reçu du tout : l'iPad ne sait peut-être pas écouter sans Internet
+  {
+    const ctx = await browser.newContext({ viewport: { width: 820, height: 1180 } });
+    await ctx.addInitScript(FAKE);
+    const page = await ctx.newPage();
+    await page.goto(url);
+    await page.fill('#kidName', 'Léa');
+    await page.click('#kidForm button[type=submit]');
+    await page.click('.poem-card');
+    await ctx.setOffline(true);
+    await page.click('#go');
+    await page.waitForFunction(() => !document.querySelector('#resume').hidden, null, { timeout: 10000 });
+    const st = await page.$eval('#status', (n) => n.textContent);
+    check(st.includes('sans Internet') && (await page.$eval('#wake', (n) => n.hidden)), `[page neuve] rien reçu hors ligne : ${st}`);
+    await ctx.close();
   }
 
   // Reprise des données de la version 0.1.0 : l'historique va à « Enfant 1 »

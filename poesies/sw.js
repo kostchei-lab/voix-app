@@ -1,6 +1,6 @@
 // Fonctionne hors connexion : réseau d'abord, copie locale en secours. Les poésies et les progrès ne passent jamais ici
 // (ils restent dans la mémoire de la page) ; la lecture des PDF (dossier de Répétition) est gardée à sa première utilisation.
-const CACHE = 'poesies-0.2.0';
+const CACHE = 'poesies-0.2.1';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
