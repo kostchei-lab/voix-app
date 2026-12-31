@@ -1,0 +1,4 @@
+Lecture des photos (reconnaissance de texte), exécutée dans la page : la photo n'est jamais envoyée.
+tesseract.js 7.0.0 et tesseract.js-core 7.0.0 (licence Apache 2.0), modèle français « 4.0.0_best_int »
+du paquet npm @tesseract.js-data/fra 1.0.0 (paquet sous licence MIT). Fichiers copiés sans modification.
+Si ces fichiers changent, changer aussi le nom READER dans poesies/sw.js.
