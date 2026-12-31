@@ -58,10 +58,11 @@ Les notes de projet et les recherches sont ailleurs, dans un dépôt privé.
   - rapport : écoute gardée ou rouverte, résultats reçus par ouverture, petits mots accordés ; option « Mots du Corbeau »
     (l'exemple du domaine public seulement) : mots marqués et ce que l'iPad a entendu.
   **Version 0.3.0 (31 décembre 2026)** : ajout d'une poésie **par photo** (prise ou choisie, plusieurs à la suite). La lecture se fait
-  dans la page (`poesies/photo.js` ; tesseract.js et modèle français dans `poesies/lecture/`, environ 5 Mo gardés à la première
+  dans la page (`poesies/photo.js` ; tesseract.js et modèle français dans `poesies/lecture/`, environ 8 Mo gardés à la première
   utilisation) : la photo n'est ni envoyée ni gardée. Quatre coins à placer (biais corrigé), quarts de tour, ombres et inclinaison
-  corrigées, photo couchée relue dans l'autre sens, strophes retrouvées, mots douteux encadrés et listés, relecture à cocher avant
-  d'enregistrer. Pour du texte imprimé, pas pour l'écriture à la main. Tests : `node tests/e2e-poesies-photo.cjs . <captures>`,
+  corrigées, photo couchée relue dans l'autre sens, strophes retrouvées, mots douteux (ou absents d'une liste de mots français)
+  encadrés et listés, encre non lue encadrée en pointillé, relecture à cocher photo par photo avant d'enregistrer. Texte commencé gardé si
+  l'iPad recharge la page ; poésie enregistrée corrigeable (page des parents). Pour du texte imprimé, pas pour l'écriture à la main. Tests : `node tests/e2e-poesies-photo.cjs . <captures>`,
   mesure sur photos simulées : `node tests/mesure-photo.cjs`.
 - **`souffleur/`, Souffleur** (iPhone, théâtre), phase « travailler le jeu » : la lecture de Claude (mots à appuyer,
   respirations, intention, conseil) à côté de chaque réplique, et pour chaque prise le débit, les pauses, la mélodie

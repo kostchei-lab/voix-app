@@ -98,6 +98,8 @@ ol { padding-left: 1.3em; margin: 6px 0; } li { margin: 6px 0; }
 .ph-pic rect.on { fill: rgba(47, 111, 176, .3); stroke: #1F5FA0; stroke-width: 3; }
 .corner { position: absolute; width: 48px; height: 48px; margin: -24px 0 0 -24px; padding: 0; border: 0; background: none; touch-action: none; }
 .corner::after { content: ""; position: absolute; inset: 11px; border-radius: 50%; background: #2F6FB0; border: 3px solid #fff; box-shadow: 0 1px 4px rgba(0, 0, 0, .5); }
+.ph-pic rect.miss { fill: none; stroke: #A3361F; stroke-width: 3; stroke-dasharray: 7 5; }
+.notes { padding-left: 1.2em; margin: 6px 0; font-weight: 600; } .notes:empty { display: none; }
 .words { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .words button { padding: 7px 14px; font-family: Georgia, serif; border-color: var(--skip); }
 .words button[aria-pressed="true"] { border-color: var(--line); color: var(--muted); }
@@ -134,7 +136,7 @@ ol { padding-left: 1.3em; margin: 6px 0; } li { margin: 6px 0; }
   <!-- Ajout d'une poésie -->
   <section id="editor" hidden>
     <button class="link back" id="edBack">‹ Mes poésies</button>
-    <h1>Nouvelle poésie</h1>
+    <h1 id="edHead">Nouvelle poésie</h1>
     <p class="muted">Recopie ou colle la poésie : un vers par ligne, une ligne vide entre deux strophes.</p>
     <div class="row">
       <label class="filebtn" id="edPhotoLabel">Prendre ou choisir une photo<input type="file" id="edPhoto" accept="image/*" multiple></label>
@@ -150,11 +152,13 @@ ol { padding-left: 1.3em; margin: 6px 0; } li { margin: 6px 0; }
       <div class="card" id="phBox" hidden>
         <h2 id="phTitle">La photo</h2>
         <p id="phHelp"></p>
+        <ul class="notes" id="phNotes"></ul>
         <div class="ph-pic" id="phPic"></div>
         <div class="row" id="phCrop">
           <button class="primary" id="phRead">Lire le texte</button>
           <button id="phLeft">↺ Tourner</button>
           <button id="phRight">↻ Tourner</button>
+          <button id="phStop" hidden>Arrêter la lecture</button>
         </div>
         <div class="words" id="phWords"></div>
         <div class="row">
@@ -755,18 +759,42 @@ $('libParents').addEventListener('click', () => openParents('library'));
 $('addBtn').addEventListener('click', () => {
   for (const id of ['edTitle', 'edAuthor', 'edText']) $(id).value = '';
   $('edMsg').textContent = ''; $('edFileMsg').textContent = '';
-  photoReset();
+  photoReset(); edRun++; fileBusy = false;
+  $('edHead').textContent = 'Nouvelle poésie';
+  let d = null;
+  try { d = JSON.parse(localStorage.getItem(DRAFT)); } catch { /* rien */ }
+  if (d && Array.isArray(d.f)) {
+    FIELDS.forEach((id, i) => { $(id).value = String(d.f[i] || ''); });
+    ph.pending = !!d.check; photoPaint();
+    $('edFileMsg').textContent = 'J’ai retrouvé ton texte commencé. Pour repartir de zéro : « ‹ Mes poésies », puis de nouveau « Ajouter ».';
+  }
   show('editor');
 });
+// Corriger une poésie déjà enregistrée (page des parents) : les progrès sont gardés
+function editPoem(p) {
+  photoReset(); edRun++; fileBusy = false;
+  ph.edit = p;
+  [p.title, p.author || '', p.text].forEach((v, i) => { $(FIELDS[i]).value = v; });
+  $('edHead').textContent = 'Corriger la poésie';
+  $('edMsg').textContent = ''; $('edFileMsg').textContent = '';
+  show('editor');
+}
 $('edBack').addEventListener('click', () => {
-  if (ph.used && $('edText').value.trim() && !confirm('Quitter sans enregistrer cette poésie ?')) return;
-  photoReset();
-  openLibrary();
+  const p = ph.edit, dirty = p ? snap().join('\u0000') !== [p.title, p.author || '', p.text].join('\u0000') : !!$('edText').value.trim();
+  if (dirty && !confirm('Quitter sans enregistrer ?')) return;
+  if (!p) draftDrop();
+  photoReset(); edRun++; fileBusy = false;
+  if (p) { renderPoemAdmin(); show('parents'); } else openLibrary();
 });
+let fileBusy = false, edRun = 0;
 $('edFile').addEventListener('change', async () => {
   const f = $('edFile').files[0];
   $('edFile').value = '';
   if (!f) return;
+  if (ph.src || ph.loading) { $('edFileMsg').textContent = ph.result ? 'Une photo est en cours d’ajout : enregistre d’abord cette poésie.' : 'Une photo est en cours d’ajout : lis-la ou retire-la d’abord.'; return; }
+  if ($('edText').value.trim() && !confirm('Le fichier remplacera le texte déjà écrit. Continuer ?')) return;
+  const run = ++edRun;
+  fileBusy = true;
   const name = (f.name || '').toLowerCase();
   $('edFileMsg').textContent = 'Lecture du fichier…';
   try {
@@ -775,45 +803,67 @@ $('edFile').addEventListener('change', async () => {
     else if (name.endsWith('.docx')) { if (typeof DecompressionStream === 'undefined') throw new Error('vieux'); t = await readDocx(f); }
     else if (name.endsWith('.doc')) throw new Error('doc');
     else t = await readTextFile(f);
+    if (run !== edRun) return;
     // titre déjà écrit par le parent : on ne devine rien, on ne retire rien
     const g = $('edTitle').value.trim() ? { title: '', author: '', text: cleanPoem(t) } : guessParts(t);
     if (!g.text) throw new Error('vide');
     if (g.title) $('edTitle').value = g.title;
     if (g.author && !$('edAuthor').value.trim()) $('edAuthor').value = g.author;
-    $('edText').value = g.text;
+    $('edText').value = g.text; ph.pending = false; photoPaint(); draft();
     $('edFileMsg').textContent = (g.title ? `Titre trouvé : « ${g.title} » (retiré du texte). ` : '') + (g.author ? `Auteur trouvé : ${g.author}. ` : '') + 'Vérifie le texte : un vers par ligne.';
   } catch (e) {
+    if (run !== edRun) return;
     $('edFileMsg').textContent = e.message === 'vieux' ? 'Cet iPad est trop ancien pour lire ce fichier : copie-colle le texte.' : e.message === 'doc' ? 'Ancien format Word (.doc) : enregistre-le en .docx ou en PDF, ou copie-colle le texte.'
-      : e.message === 'vide' ? 'Je n’ai trouvé aucun texte dans ce fichier (un PDF fait d’images ne se lit pas). Copie-colle le texte.'
+      : e.message === 'vide' ? 'Je n’ai trouvé aucun texte dans ce fichier (un PDF fait d’images ne se lit pas). Fais une capture d’écran de la page et choisis-la comme photo.'
         : name.endsWith('.pdf') && navigator.onLine === false ? 'Je n’arrive pas à lire ce PDF sans Internet. Réessaie avec Internet, ou copie-colle le texte.'
           : 'Je n’arrive pas à lire ce fichier. Copie-colle le texte.';
-  }
+  } finally { if (run === edRun) fileBusy = false; }
 });
 $('edSave').addEventListener('click', () => {
   const title = $('edTitle').value.trim();
   const text = cleanPoem($('edText').value);
+  if (ph.loading || fileBusy) { $('edMsg').textContent = 'Attends la fin de l’ouverture.'; return; }
   if (ph.busy) { $('edMsg').textContent = 'La lecture de la photo n’est pas finie.'; return; }
   if (ph.src && !ph.result) { $('edMsg').textContent = 'Une photo n’est pas encore lue : touche « Lire le texte » ou « Retirer la photo ».'; return; }
   if (ph.queue.length) { $('edMsg').textContent = 'Il reste une photo à lire : touche « Photo suivante ».'; return; }
   if (!title || !text) { $('edMsg').textContent = 'Il faut un titre et un texte.'; return; }
-  if (ph.used && !$('phOk').checked) { $('edMsg').textContent = 'Compare d’abord le texte avec la photo, puis coche la case sous le texte.'; return; }
+  if (unchecked()) { $('edMsg').textContent = 'Compare d’abord le texte avec la photo, puis coche la case sous le texte.'; return; }
+  if (ph.edit) {
+    const p = ph.edit, was = { ...p };
+    Object.assign(p, { title, author: $('edAuthor').value.trim(), text });
+    if (!save()) { Object.assign(p, was); $('edMsg').textContent = 'La mémoire de l’iPad est pleine : impossible d’enregistrer.'; return; }
+    photoReset(); renderPoemAdmin(); show('parents');
+    return;
+  }
   const p = { id: 'p' + Date.now().toString(36), title, author: $('edAuthor').value.trim(), text };
   db.poems.push(p);
   if (!save()) { db.poems.pop(); $('edMsg').textContent = 'La mémoire de l’iPad est pleine : impossible d’enregistrer.'; return; }
-  photoReset();
+  photoReset(); draftDrop();
   openPoem(p.id);
 });
 
 // ---------- Ajout par photo ----------
 // La photo ne vit que dans la mémoire de la page, le temps de l'ajout. Le texte lu s'ajoute à la suite de ce qui est déjà écrit.
-const ph = { queue: [], src: null, corners: null, result: null, base: null, after: '', busy: false, used: false, run: 0, n: 0, total: 0 };
-const START = () => [[.02, .02], [.98, .02], [.98, .98], [.02, .98]];
+const ph = { queue: [], src: null, corners: null, result: null, base: null, after: '', busy: false, loading: false, pending: false, edit: null, run: 0, n: 0, total: 0 };
+const START = () => [[0, 0], [1, 0], [1, 1], [0, 1]];
 const FIELDS = ['edTitle', 'edAuthor', 'edText'];
 const snap = () => FIELDS.map((id) => $(id).value);
+const phFree = () => { Photo.free(ph.src); if (ph.result) Photo.free(ph.result.canvas); };
+const unchecked = () => (!!ph.result || ph.pending) && !$('phOk').checked; // texte lu sur une photo, pas encore comparé
+// Brouillon : l'iPad peut recharger la page pendant qu'on prend une photo. Le texte est gardé, jamais la photo.
+const DRAFT = 'poesies-brouillon';
+function draft() {
+  if (ph.edit) return;
+  try { if (snap().some((v) => v.trim())) localStorage.setItem(DRAFT, JSON.stringify({ f: snap(), check: unchecked() })); else localStorage.removeItem(DRAFT); } catch { /* mémoire pleine */ }
+}
+const draftDrop = () => { try { localStorage.removeItem(DRAFT); } catch { /* rien */ } };
+for (const id of FIELDS) $(id).addEventListener('input', draft);
+$('phOk').addEventListener('change', draft);
 function photoReset() {
   ph.run++;
-  Object.assign(ph, { queue: [], src: null, corners: null, result: null, base: null, after: '', busy: false, used: false, n: 0, total: 0 });
-  $('phOk').checked = false; $('phOkRow').hidden = true;
+  phFree();
+  Object.assign(ph, { queue: [], src: null, corners: null, result: null, base: null, after: '', busy: false, loading: false, pending: false, edit: null, n: 0, total: 0 });
+  $('phOk').checked = false;
   Photo.stop();
   photoPaint();
 }
@@ -821,31 +871,42 @@ $('edPhoto').addEventListener('change', () => {
   const files = [...$('edPhoto').files];
   $('edPhoto').value = '';
   if (!files.length) return;
+  if (fileBusy) { $('edFileMsg').textContent = 'Attends la fin de la lecture du fichier, puis choisis la photo.'; return; }
   $('edMsg').textContent = ''; $('edFileMsg').textContent = '';
   ph.queue.push(...files); ph.total += files.length;
-  if (!ph.src || ph.result) photoNext(); else photoPaint();
+  if (!ph.src && !ph.loading) photoNext(); else if (!ph.busy) photoPaint();
 });
 async function photoNext() {
+  if (ph.busy || ph.loading) return; // double appui
+  if (ph.result && unchecked()) { $('phMsg').textContent = 'Compare d’abord le texte avec cette photo, puis coche la case « J’ai comparé ».'; return; }
   const f = ph.queue.shift(), run = ++ph.run;
-  Object.assign(ph, { src: null, result: null, base: null, busy: false });
-  if (!f) { photoPaint(); return; }
-  ph.n++;
+  phFree();
+  if ($('phOk').checked) ph.pending = false; // un brouillon pas encore comparé le reste
+  Object.assign(ph, { src: null, result: null, base: null });
+  $('phOk').checked = false;
+  photoPaint(); draft();
+  if (!f) return;
+  ph.n++; ph.loading = true;
+  $('edFileMsg').textContent = 'J’ouvre la photo…';
   try {
     const c = await Photo.load(f);
-    if (run !== ph.run) return;
-    ph.src = c; ph.corners = START();
+    if (run !== ph.run) { Photo.free(c); return; }
+    ph.loading = false; ph.src = c; ph.corners = START();
+    $('edFileMsg').textContent = '';
     photoPaint();
     $('phBox').scrollIntoView({ block: 'start' });
   } catch {
     if (run !== ph.run) return;
-    ph.n--; ph.total--;
+    ph.n--; ph.total--; ph.loading = false;
     $('edFileMsg').textContent = 'Je n’arrive pas à ouvrir cette image. Fais-en une capture d’écran, puis choisis la capture.';
-    if (ph.queue.length) photoNext(); else photoPaint();
+    if (ph.queue.length) { await photoNext(); $('edFileMsg').textContent = 'Une image n’a pas pu être ouverte. Fais-en une capture d’écran, puis choisis la capture.'; } else photoPaint();
   }
 }
 function photoPaint(msg) {
   const on = !!ph.src, done = !!ph.result;
   $('phBox').hidden = !on;
+  $('phOkRow').hidden = !(done || ph.pending);
+  $('phStop').hidden = !ph.busy;
   $('ph').classList.toggle('read', on && done);
   document.querySelector('main').classList.toggle('wide', on && done);
   $('phMsg').textContent = msg || '';
@@ -857,6 +918,15 @@ function photoPaint(msg) {
   $('phHelp').textContent = !done ? 'Place les quatre points aux coins de la poésie, sans le reste de la page (images, exercices). Deux colonnes : une à la fois.'
     : d ? `${d} mot${d > 1 ? 's' : ''} à vérifier en premier (touche un mot pour le retrouver). Relis aussi le reste : une erreur peut ne pas être signalée.`
       : 'Aucun mot douteux. Relis quand même : une erreur peut ne pas être signalée.';
+  if (done) {
+    const { notes, missed } = ph.result, more = [];
+    if (missed.length) more.push(`Regarde ${missed.length > 1 ? `les ${missed.length} endroits encadrés` : 'l’endroit encadré'} en pointillé : rien n’y a été lu. Dessin, ou vers oublié ?`);
+    if (notes.cols) more.push('Le texte semble sur deux colonnes : recadre et lis une colonne à la fois.');
+    if (notes.low) more.push(`${notes.low} ligne${notes.low > 1 ? 's commencent' : ' commence'} par une minuscule : si c’est la fin d’un vers trop long, rattache-la à la ligne du dessus.`);
+    if (notes.nums) more.push('Les numéros des vers ont été retirés.');
+    if (notes.side) more.push('Du texte touche le bord du cadre : vérifie le début et la fin des lignes.');
+    $('phNotes').replaceChildren(...more.map((t) => el('li', '', t)));
+  } else $('phNotes').replaceChildren();
   if (done && ph.result.cut) $('phHelp').textContent += ' Une ligne coupée au bord du cadre a été laissée de côté : si c’est un vers, recadre.';
   if (done && ph.queue.length) $('phHelp').textContent += ' Corrige cette partie avant de passer à la photo suivante.';
   const pic = $('phPic'), c = done ? ph.result.canvas : ph.src, NS = 'http://www.w3.org/2000/svg';
@@ -866,10 +936,15 @@ function photoPaint(msg) {
   pic.replaceChildren(c, svg);
   $('phWords').replaceChildren();
   if (!done) { paintCorners(pic, svg, NS); return; }
-  for (const x of ph.result.doubts) {
-    const m = document.createElementNS(NS, 'rect'), { x0, y0, x1, y1 } = x.box;
+  const frame = ({ x0, y0, x1, y1 }) => {
+    const m = document.createElementNS(NS, 'rect');
     for (const [k, v] of Object.entries({ x: x0 - 6, y: y0 - 6, width: x1 - x0 + 12, height: y1 - y0 + 12, rx: 6 })) m.setAttribute(k, v);
     svg.append(m);
+    return m;
+  };
+  for (const x of ph.result.missed) frame(x).classList.add('miss');
+  for (const x of ph.result.doubts) {
+    const m = frame(x.box);
     const b = el('button', '', x.text);
     b.setAttribute('aria-pressed', 'false');
     b.addEventListener('click', () => {
@@ -918,9 +993,11 @@ function findWord(x) {
   if (f === t) t.scrollTop = Math.max(0, (v.slice(0, at).split('\n').length - 4) * parseFloat(getComputedStyle(t).lineHeight));
 }
 for (const [id, dir] of [['phLeft', -1], ['phRight', 1]]) $(id).addEventListener('click', () => {
-  ph.src = Photo.turn(ph.src, dir); ph.corners = Photo.turnCorners(ph.corners, dir); photoPaint();
+  if (ph.busy || !ph.src) return;
+  const old = ph.src; ph.src = Photo.turn(old, dir); Photo.free(old); ph.corners = Photo.turnCorners(ph.corners, dir); photoPaint();
 });
 $('phRead').addEventListener('click', async () => {
+  if (ph.busy || !ph.src) return;
   if (!Photo.convex(ph.corners)) { $('phMsg').textContent = 'Les quatre points se croisent ou sont trop serrés : replace-les autour du texte.'; return; }
   const run = ++ph.run, alive = () => run === ph.run;
   ph.busy = true; photoPaint('Je redresse la photo…');
@@ -931,6 +1008,7 @@ $('phRead').addEventListener('click', async () => {
   if (!r) {
     photoPaint(err === 'illisible' ? 'Je n’arrive pas à lire cette photo. Resserre les coins sur le texte, ou reprends-la bien à plat, avec plus de lumière. Texte écrit à la main : copie-le depuis l’appli Photos.'
       : err === 'outil' ? 'L’outil de lecture n’est pas encore sur cet iPad : connecte-le à Internet pour cette première fois, puis touche de nouveau « Lire le texte ».'
+        : err === 'fige' ? 'La lecture s’est bloquée. Touche de nouveau « Lire le texte », ou ferme et rouvre l’appli.'
         : 'Cet iPad n’arrive pas à lire les photos. Copie le texte depuis l’appli Photos, puis colle-le ici.');
     if (err !== 'illisible') Photo.stop();
     return;
@@ -944,19 +1022,24 @@ $('phRead').addEventListener('click', async () => {
   $('edText').value = before ? `${before}\n\n${g.text}` : g.text;
   ph.shift = (before ? before.length + 2 : 0) - Math.max(0, raw.indexOf(g.text)); // place du texte lu dans la case
   ph.after = snap().join('\u0000');
-  ph.result = r; ph.used = true;
-  $('phOkRow').hidden = false; $('phOk').checked = false; $('edMsg').textContent = '';
+  ph.result = r;
+  $('phOk').checked = false; draft(); $('edMsg').textContent = '';
   photoPaint();
   $('edFileMsg').textContent = (g.title ? `Titre trouvé : « ${g.title} » (retiré du texte). ` : '') + (g.author ? `Auteur trouvé : ${g.author}. ` : '') + 'Vérifie le texte : un vers par ligne.';
 });
+$('phStop').addEventListener('click', () => {
+  ph.run++; ph.busy = false; Photo.stop();
+  photoPaint('Lecture arrêtée.');
+});
 $('phAgain').addEventListener('click', () => {
+  if (!ph.result) return;
   if (snap().join('\u0000') !== ph.after && !confirm('Les corrections faites depuis la lecture de cette photo seront perdues. Continuer ?')) return;
   FIELDS.forEach((id, i) => { $(id).value = ph.base[i]; });
-  ph.result = null; $('phOk').checked = false; $('edFileMsg').textContent = '';
+  Photo.free(ph.result.canvas); ph.result = null; $('phOk').checked = false; $('edFileMsg').textContent = ''; draft();
   photoPaint();
 });
 $('phNext').addEventListener('click', photoNext);
-$('phDrop').addEventListener('click', () => { ph.total--; ph.n--; photoNext(); });
+$('phDrop').addEventListener('click', () => { if (ph.busy || ph.loading || !ph.src || ph.result) return; ph.total--; ph.n--; photoNext(); });
 
 // ---------- Une poésie ----------
 let poem = null, step = 'lire', lines = [], words = [], exp = [];
@@ -1603,7 +1686,9 @@ function renderPoemAdmin() {
       db.hist = db.hist.filter((h) => h.poem !== p.id);
       save(); renderPoemAdmin();
     });
-    row.append(el('span', 'nm', p.title), del);
+    row.append(el('span', 'nm', p.title));
+    if (p.id !== EXAMPLE.id) { const ed = el('button', 'link', 'Corriger le texte'); ed.addEventListener('click', () => editPoem(p)); row.append(ed); }
+    row.append(del);
     box.append(row);
   }
 }

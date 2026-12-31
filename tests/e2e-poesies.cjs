@@ -416,7 +416,7 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
     check(lib.includes('Par cœur') && (first ? lib.includes(INV.title) : true), `${tag} progrès gardés après rechargement`);
     if (first) {
       await page.click('#libParents');
-      await page.click('#poemAdmin .kid-row:nth-child(2) button');
+      await page.click('#poemAdmin .kid-row:nth-child(2) button:last-child');
       check(!(await text('#poemAdmin')).includes(INV.title), `${tag} parents : suppression d’une poésie`);
       await page.click('#kidAdmin .kid-row:last-child button:first-of-type');
       check((await text('#kidAdmin')).includes('Zoé'), `${tag} parents : enfant renommé`);

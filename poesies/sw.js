@@ -1,7 +1,7 @@
 // Fonctionne hors connexion : réseau d'abord, copie locale en secours. Les poésies et les progrès ne passent jamais ici
 // (ils restent dans la mémoire de la page) ; la lecture des PDF (dossier de Répétition) est gardée à sa première utilisation.
 const CACHE = 'poesies-0.3.0';
-// Lecture des photos (5 Mo) : gardée à la première utilisation, reprise telle quelle d'une version à l'autre.
+// Lecture des photos (8 Mo) : gardée à la première utilisation, reprise telle quelle d'une version à l'autre.
 const READER = 'poesies-lecture-1';
 const SHELL = ['./', 'index.html', 'photo.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 

@@ -2,3 +2,5 @@ Lecture des photos (reconnaissance de texte), exécutée dans la page : la photo
 tesseract.js 7.0.0 et tesseract.js-core 7.0.0 (licence Apache 2.0), modèle français « 4.0.0_best_int »
 du paquet npm @tesseract.js-data/fra 1.0.0 (paquet sous licence MIT). Fichiers copiés sans modification.
 Si ces fichiers changent, changer aussi le nom READER dans poesies/sw.js.
+mots.txt : liste de mots français du paquet npm an-array-of-french-words 2.0.0 (licence MIT), un mot par ligne,
+sans les mots composés. Sert seulement à signaler au parent un mot lu qui n'existe pas (« renarq »).

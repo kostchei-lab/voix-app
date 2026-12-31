@@ -29,6 +29,7 @@ const words = (s) => (s.toLowerCase().replace(/’/g, "'").match(/\p{L}+/gu) || 
   const B = await shoot('b', S3, 'rotate(90deg)');
   const D = await shoot('d', `${S3}\n<span style="position:absolute;left:0;bottom:0;right:0;height:360px;background:#fff;padding:40px">Exercice 4 : souligne les verbes.\nRecopie la phrase dans ton cahier.</span>`);
   const V = await shoot('vide', '');
+  const TXT = path.join(tmp, 't.txt'); fs.writeFileSync(TXT, 'Un autre texte\nEncore un vers\n');
   const X = path.join(tmp, 'x.jpg'); fs.writeFileSync(X, 'pas une image');
   const open = async (w, h, scheme = 'light', init) => {
     const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme, hasTouch: w < 900 }), page = await ctx.newPage(), errors = [], outside = [];
@@ -62,7 +63,7 @@ const words = (s) => (s.toLowerCase().replace(/’/g, "'").match(/\p{L}+/gu) || 
     check((await val('#edTitle')) === 'Les petits chats' && (await val('#edAuthor')) === 'Lucie Martin', `${tag} titre et auteur trouvés : ${await val('#edTitle')} / ${await val('#edAuthor')}`);
     check((await val('#edText')) === `${S1}\n\n${S2}`, `${tag} photo 1 : 8 vers, 2 strophes, texte exact${(await val('#edText')) === `${S1}\n\n${S2}` ? '' : JSON.stringify(await val('#edText'))}`);
     const n = (await page.$$('#phWords button')).length;
-    check(n === (await page.$$('.ph-pic rect')).length, `${tag} ${n} mots à vérifier, tous encadrés sur la photo`);
+    check(n === (await page.$$('.ph-pic rect:not(.miss)')).length && !(await page.$$('.ph-pic rect.miss')).length, `${tag} ${n} mots à vérifier, tous encadrés sur la photo`);
     if (n) {
       let good = 0;
       for (const x of await page.$$('#phWords button')) { await x.click(); good += await page.evaluate((s) => { const a = document.activeElement; return a.value && a.value.slice(a.selectionStart, a.selectionEnd) === s; }, await x.textContent()) ? 1 : 0; }
@@ -72,7 +73,8 @@ const words = (s) => (s.toLowerCase().replace(/’/g, "'").match(/\p{L}+/gu) || 
     await page.click('#edSave');
     check(/reste une photo/.test(await txt('#edMsg')), `${tag} photo 2 pas lue : enregistrement refusé`);
     await page.$eval('#edText', (e) => { e.value = e.value.replace('vieux voisin', 'gentil voisin'); });
-    await page.click('#phNext'); await page.waitForFunction(() => ph.src && !ph.result); await t.read();
+    await page.click('#phNext'); check(/Compare/.test(await txt('#phMsg')) && await page.evaluate(() => ph.n === 1), `${tag} photo suivante sans avoir comparé : refusé`);
+    await page.check('#phOk'); await page.dblclick('#phNext'); await page.waitForFunction(() => ph.src && !ph.result); await t.read();
     const all = `${S1.replace('vieux', 'gentil')}\n\n${S2}\n\n${S3}`;
     check((await val('#edText')) === all, `${tag} photo 2 couchée : ajoutée à la suite, correction gardée${(await val('#edText')) === all ? '' : JSON.stringify(await val('#edText'))}`);
     await page.click('#edSave');
@@ -132,7 +134,61 @@ const words = (s) => (s.toLowerCase().replace(/’/g, "'").match(/\p{L}+/gu) || 
     check((await old.val('#edText')) === `${S1}\n\n${S2}` && await old.page.evaluate(async () => (await (await caches.open('poesies-lecture-1')).keys()).every((r) => !/simd/.test(r.url))), '[iPad ancien] lecture sans calcul accéléré : même texte');
     await end(old, '[iPad ancien]');
   };
-  await Promise.all([full(820, 1180, 'light'), full(390, 844, 'dark'), full(1280, 900, 'light'), crop(), bad()].map((p) => p.catch((e) => check(false, 'arrêt : ' + e.message.slice(0, 400)))));
+  // Scénarios de la relecture du 31 décembre 2026
+  const etats = async () => {
+    const tag = '[états]', t = await open(820, 1180), { page, val, txt } = t;
+    await page.evaluate(() => { const l = Photo.load; Photo.load = async (f) => { const c = await l(f); await new Promise((r) => setTimeout(r, 600)); return c; }; });
+    await page.setInputFiles('#edPhoto', A); await page.setInputFiles('#edPhoto', B);
+    await page.waitForSelector('#phBox:not([hidden])');
+    check((await txt('#phTitle')) === 'Photo 1 sur 2', `${tag} deux choix rapprochés : aucune photo perdue`);
+    await t.read(); await page.check('#phOk');
+    await page.setInputFiles('#edFile', TXT);
+    check(/enregistre d’abord/.test(await txt('#edFileMsg')) && (await val('#edText')).startsWith('Les petits chats du vieux'), `${tag} fichier ouvert après une photo : refusé, texte gardé`);
+    await page.click('#phNext'); await page.click('#edSave');
+    check(/Attends/.test(await txt('#edMsg')), `${tag} enregistrer pendant l’ouverture de la photo 2 : refusé`);
+    await page.waitForSelector('#phBox:not([hidden])');
+    await page.click('#phDrop');
+    check((await val('#edText')) === `${S1}\n\n${S2}` && (await page.$eval('#phOkRow', (n) => n.hidden)), `${tag} photo 2 retirée : texte de la photo 1 gardé, plus de case à cocher`);
+    await page.reload(); await page.evaluate(() => { if (!document.querySelector('#who').hidden) document.querySelector('#kids .kid-card').click(); });
+    await page.click('#addBtn');
+    check((await val('#edText')) === `${S1}\n\n${S2}` && (await val('#edTitle')) === 'Les petits chats', `${tag} page rechargée par l’iPad : texte commencé retrouvé`);
+    await t.pick(B); await t.read(); await page.reload();
+    await page.evaluate(() => { if (!document.querySelector('#who').hidden) document.querySelector('#kids .kid-card').click(); });
+    await page.click('#addBtn'); await page.click('#edSave');
+    check(/Compare/.test(await txt('#edMsg')), `${tag} texte retrouvé mais pas encore comparé : la case reste demandée`);
+    await page.check('#phOk'); await page.click('#edSave');
+    check((await page.$$('.poem .l')).length === 12 && (await page.evaluate(() => localStorage.getItem('poesies-brouillon'))) === null, `${tag} enregistrée : 12 vers, brouillon effacé`);
+    // corriger une poésie enregistrée, en gardant les progrès
+    await page.evaluate(() => { db.hist.push({ kid: db.kid, poem: db.poems[1].id, step: 'coeur', stars: 3, date: new Date().toISOString() }); renderPoemAdmin(); show('parents'); });
+    await page.click('#poemAdmin .kid-row:nth-child(2) button:first-of-type');
+    await page.$eval('#edText', (e) => { e.value = e.value.replace('vieux', 'gentil'); }); await page.click('#edSave');
+    check(await page.evaluate(() => db.poems.length === 2 && db.poems[1].text.includes('gentil voisin') && db.hist.some((h) => h.poem === db.poems[1].id) && !document.querySelector('#parents').hidden), `${tag} poésie corrigée après coup : même poésie, progrès gardés`);
+    await end(t, tag);
+    // moteur figé : on peut arrêter sans rien perdre, et la page n'attend pas sans fin
+    const f = await open(820, 1180, 'light', 'window.__STUCK = 2500;');
+    await f.page.fill('#edTitle', 'Chats'); await f.page.fill('#edText', 'Un vers déjà là'); await f.pick(A);
+    await f.page.evaluate(async () => { const s = document.createElement('script'); s.src = 'lecture/tesseract.min.js'; await new Promise((r) => { s.onload = r; document.head.append(s); }); Tesseract = { createWorker: async () => ({ setParameters: async () => {}, recognize: () => new Promise(() => {}), terminate: async () => {} }) }; });
+    await f.page.click('#phRead'); await f.page.waitForTimeout(700); await f.page.click('#phStop');
+    check(/arrêtée/.test(await f.txt('#phMsg')) && (await f.val('#edText')) === 'Un vers déjà là', '[moteur figé] « Arrêter la lecture » : texte gardé');
+    await f.page.click('#phRead'); await f.page.waitForFunction(() => /bloquée/.test(document.querySelector('#phMsg').textContent), null, { timeout: 10000 });
+    check(!(await f.page.$eval('#phDrop', (n) => n.hidden)), '[moteur figé] sans progrès : abandon expliqué, on peut continuer');
+    await end(f, '[moteur figé]');
+  };
+  const bord = async () => { // image au ras du texte, strophe pâle, numéros de vers, encre illisible
+    const t = await open(820, 1180), { page, val, txt } = t, all = `${S1}\n\n${S2}`;
+    const again = async (f) => { await page.click('#edBack'); await page.click('#addBtn'); await t.pick(f); await t.read(); };
+    await t.pick(await shoot('pale', `<span style="color:#f2c200">${S1}</span>\n\n${S2}`)); await t.read();
+    check((await val('#edText')) === all, '[strophe jaune] lue en entier');
+    await again(await shoot('num', all.split('\n').filter(Boolean).map((l, i) => `${i + 1}  ${l}`).join('\n')));
+    check((await val('#edText')) === `${S1}\n${S2}` && /numéros/.test(await txt('#phNotes')), '[vers numérotés] numéros retirés, et dit');
+    await again(await shoot('cols', `<span style="display:grid;grid-template-columns:1fr 1fr;font-size:22px"><span>${S1}</span><span>${S2}</span></span>`));
+    check(/deux colonnes/.test(await txt('#phNotes')), '[deux colonnes] signalées');
+    await again(await shoot('trait', `${S1}\n\n<span style="font-family:monospace;letter-spacing:9px">~≈~ ≋∿ ~≋≈ ∿~≈ ≋~</span>\n\n${S2}`));
+    check((await page.$$('.ph-pic rect.miss')).length + (await page.$$('#phWords button')).length > 0, `[encre illisible] montrée au parent : ${await txt('#phNotes')}`);
+    await page.screenshot({ path: `${shots}/photo-encre.png`, fullPage: true });
+    await end(t, '[bord]');
+  };
+  await Promise.all([etats(), bord(), full(820, 1180, 'light'), full(390, 844, 'dark'), full(1280, 900, 'light'), crop(), bad()].map((p) => p.catch((e) => check(false, 'arrêt : ' + e.message.slice(0, 400)))));
   console.log(out.join('\n')); await b.close(); srv.close();
   process.exit(out.some((l) => l.startsWith('ÉCHEC')) ? 1 : 0);
 })();
