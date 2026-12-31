@@ -88,6 +88,23 @@ ol { padding-left: 1.3em; margin: 6px 0; } li { margin: 6px 0; }
 .kid-row:last-child { border-bottom: 0; }
 .kid-row .nm { font-weight: 700; margin-right: auto; overflow-wrap: anywhere; }
 .back { margin-top: 6px; }
+.steps .wide { grid-column: 1 / -1; }
+.poem .l.off { color: var(--muted); opacity: .55; }
+.poem .l.pick { cursor: pointer; border-radius: 8px; padding: 0 6px; margin: 2px -6px; }
+.poem .l.pick[aria-pressed="true"] { background: var(--surface); outline: 2px solid var(--accent); }
+.poem .w.hard { color: var(--hint); font-weight: 700; text-decoration: underline; }
+.poem .w .rest { color: transparent; border-bottom: 3px solid var(--blank); }
+.seg { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
+.seg button { padding: 9px 16px; font-size: 16px; }
+.seg button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent); color: var(--accent-ink); }
+.guide h2 { font-size: 26px; }
+.guide .bar { height: 10px; border-radius: 5px; background: var(--soft); overflow: hidden; margin: 6px 0 12px; }
+.guide .bar i { display: block; height: 100%; background: var(--accent); border-radius: 5px; }
+.dots { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.dots i { width: 26px; height: 26px; border-radius: 8px; background: var(--soft); border: 2px solid var(--blank); font: 700 13px/22px system-ui; text-align: center; color: var(--muted); font-style: normal; }
+.dots i.ok { background: var(--ok); border-color: var(--ok); color: var(--surface); }
+.dots i.cur { outline: 3px solid var(--accent); outline-offset: 1px; }
+.guide input[type=date] { width: auto; }
 .filebtn:focus-within, .corner:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 .ph { display: grid; gap: 14px; }
 .ph-pic { position: relative; margin: 12px; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
@@ -184,6 +201,21 @@ ol { padding-left: 1.3em; margin: 6px 0; } li { margin: 6px 0; }
     <p class="muted" id="rdAuthor"></p>
     <div class="steps" id="steps" role="group" aria-label="Étape"></div>
     <p class="small" id="stepHelp"></p>
+    <div class="card guide" id="guide" hidden>
+      <p class="small" id="gdCount"></p>
+      <div class="bar"><i id="gdBar"></i></div>
+      <h2 id="gdTitle"></h2>
+      <p id="gdText"></p>
+      <div class="row"><button class="primary big" id="gdOk"></button></div>
+      <div class="row"><button class="link" id="gdSkip">Passer cet exercice</button><button class="link" id="gdEnd">C’est assez pour aujourd’hui</button></div>
+      <div class="dots" id="gdDots" role="img"></div>
+      <label class="small" id="gdDateRow">Jour de la récitation à l’école (facultatif) : <input type="date" id="gdDate"></label>
+    </div>
+    <div id="passBox">
+      <div class="seg" id="passMode" role="group" aria-label="Quoi réciter"><button id="passAll">Toute la poésie</button><button id="passPart">Un passage</button><button id="newHoles">Changer les trous</button></div>
+      <div class="seg" id="passList" role="group" aria-label="Passage"></div>
+      <p class="small" id="passHelp"></p>
+    </div>
     <p class="small warn" id="noPlane" hidden>Mode avion non demandé : la voix peut partir chez Apple.</p>
     <div class="row" id="controls">
       <button class="primary big" id="go">Je commence</button>
@@ -223,6 +255,12 @@ ol { padding-left: 1.3em; margin: 6px 0; } li { margin: 6px 0; }
       <p class="small" id="planeInfo"></p>
     </div>
     <div class="card">
+      <h2>Le mode « pas à pas »</h2>
+      <p>La poésie est coupée en petits morceaux, deux nouveaux par jour. Chaque morceau est lu à voix haute, raconté, dit avec des trous, puis avec la première lettre des mots, puis par cœur, et enchaîné avec le précédent. Les jours suivants, la séance commence par ce que l’enfant sait déjà, sans relire : après 1 jour, puis 3, 7, 14 et 30 jours. Un morceau oublié revient le lendemain.</p>
+      <p>Avec le jour de la récitation, l’appli répartit les morceaux et garde la veille pour tout revoir. Une séance courte par jour vaut mieux qu’une longue.</p>
+      <p class="small">Pendant l’exercice « Raconte », l’appli ne vérifie rien : c’est le bon moment pour en parler avec l’enfant.</p>
+    </div>
+    <div class="card">
       <h2>Essai de la version 0.3.0</h2>
       <ol>
         <li>Avec Internet : ouvrir « Poésies » depuis l’icône de l’écran d’accueil, une fois, pour que l’iPad garde la nouvelle version (le numéro est en bas de cette page). Pas encore d’icône : ouvrir la page dans Safari, puis Partager › « Sur l’écran d’accueil ».</li>
@@ -252,6 +290,7 @@ ol { padding-left: 1.3em; margin: 6px 0; } li { margin: 6px 0; }
 </main>
 
 <script src="photo.js"></script>
+<script src="guide.js"></script>
 <script>
 'use strict';
 const VERSION = '0.3.0';
@@ -649,7 +688,7 @@ function guessParts(raw) {
 
 // ---------- Mémoire (sur l'iPad seulement) ----------
 const KEY = 'poesies-v2', OLD = 'poesies-v1';
-const fresh = () => ({ v: 2, poems: [Object.assign({}, EXAMPLE)], kids: [], kid: null, hist: [], plane: true, detail: false, log: [] });
+const fresh = () => ({ v: 2, poems: [Object.assign({}, EXAMPLE)], kids: [], kid: null, hist: [], plane: true, detail: false, log: [], guide: {}, holes: {} });
 let db = fresh();
 let migrated = false;
 try {
@@ -1042,7 +1081,32 @@ $('phNext').addEventListener('click', photoNext);
 $('phDrop').addEventListener('click', () => { if (ph.busy || ph.loading || !ph.src || ph.result) return; ph.total--; ph.n--; photoNext(); });
 
 // ---------- Une poésie ----------
-let poem = null, step = 'lire', lines = [], words = [], exp = [];
+// words et exp : les mots à dire (toute la poésie ou un passage) ; allWords et allExp : toute la poésie ; off : début du passage
+let poem = null, step = 'lire', lines = [], words = [], exp = [], allWords = [], allExp = [], off = 0;
+let sel = null;     // passage choisi : { l0, l1 } (numéros de lignes), null = toute la poésie
+let picking = false, anchor = null; // choix du passage en cours
+let guide = null;   // mode pas à pas : état gardé pour cet enfant et cette poésie
+let hard = new Set(); // mots à revoir, montrés en bleu (mode pas à pas)
+let holeSet = new Set(), holesUsed = false;
+const slot = () => `${db.kid}|${poem.id}`;
+function forget(test) { for (const box of [db.guide, db.holes]) for (const k of Object.keys(box)) if (test(k)) delete box[k]; }
+const counts = () => lines.map((l, li) => (Array.isArray(l) ? allWords.reduce((n, w) => n + (w.li === li && 1), 0) : null));
+function setRange(l0, l1) {
+  const a = allWords.findIndex((w) => w.li >= l0), b = allWords.findLastIndex ? allWords.findLastIndex((w) => w.li <= l1) : allWords.reduce((m, w, i) => (w.li <= l1 ? i : m), -1);
+  off = Math.max(0, a); words = allWords.slice(off, b + 1); exp = allExp.slice(off, b + 1);
+}
+// Trous : un mot sur trois, d'autres à chaque tour, plus les mots ratés au tour d'avant
+function makeHoles() {
+  const h = db.holes[slot()] || { r: 0, hard: [] };
+  holeSet = Guide.holes(allExp.map((e, i) => (e.n.length >= 2 ? i : -1)).filter((i) => i >= 0), h.r);
+  for (const i of h.hard) if (allExp[i]) holeSet.add(i);
+  holesUsed = false;
+}
+function nextHoles(miss) {
+  const h = db.holes[slot()] || { r: 0, hard: [] };
+  db.holes[slot()] = { r: h.r + 1, hard: miss || [] };
+  save();
+}
 let session = null; // séance d'écoute en cours
 
 function openPoem(id) {
@@ -1052,18 +1116,20 @@ function openPoem(id) {
   $('rdAuthor').textContent = poem.author || '';
   // ligne vide : blanc entre strophes ; ligne sans mot (« * * * ») : affichée, jamais à dire
   lines = poem.text.split('\n').map((l) => (!l.trim() ? null : norm(l) ? displayWords(l) : { deco: l.trim() }));
-  words = [];
-  lines.forEach((l, li) => { if (Array.isArray(l)) l.forEach((w) => words.push({ w, li })); });
-  exp = words.map((x) => word(x.w.replace(/^[«»"“”(\[—–\s]+/, '').replace(/[«»"“”)\].,;:!?…—–\s]+$/, '')));
+  allWords = [];
+  lines.forEach((l, li) => { if (Array.isArray(l)) l.forEach((w) => allWords.push({ w, li })); });
+  sel = null; picking = false; guide = null;
+  allExp = allWords.map((x) => word(x.w.replace(/^[«»"“”(\[—–\s]+/, '').replace(/[«»"“”)\].,;:!?…—–\s]+$/, '')));
   // étape suivante seulement après 2 étoiles (comme le bouton « Étape suivante »)
   step = best(poem.id, 'trous') >= 2 || best(poem.id, 'coeur') != null ? 'coeur' : best(poem.id, 'lire') >= 2 || best(poem.id, 'trous') != null ? 'trous' : 'lire';
-  resetView();
+  const g = db.guide[slot()];
+  if (g && g.sig === allWords.length) openGuide(); else resetView();
   show('reader');
 }
 function masked(i) {
   if (step === 'lire') return false;
-  if (step === 'coeur') return true;
-  return i % 3 === 1 && exp[i].n.length >= 2;
+  if (step === 'coeur' || step === 'initiales') return true;
+  return holeSet.has(i + off);
 }
 function renderSteps() {
   const box = $('steps');
@@ -1072,48 +1138,206 @@ function renderSteps() {
     const b = el('button');
     b.type = 'button';
     b.id = 'step-' + s.key;
-    b.setAttribute('aria-pressed', String(s.key === step));
+    b.setAttribute('aria-pressed', String(!guide && s.key === step));
     b.append(el('span', 'n', s.n), el('span', 'd', s.d));
     const bs = best(poem.id, s.key);
     if (bs != null) b.append(starsEl(bs));
     b.disabled = !!session;
-    b.addEventListener('click', () => { step = s.key; resetView(); });
+    b.addEventListener('click', () => { guide = null; step = s.key; resetView(); });
     box.append(b);
   }
-  $('stepHelp').textContent = STEPS.find((s) => s.key === step).help;
+  const g = el('button', 'wide'); g.type = 'button'; g.id = 'step-guide';
+  g.setAttribute('aria-pressed', String(!!guide));
+  g.append(el('span', 'n', '4. Pas à pas'), el('span', 'd', 'l’iPad me guide, un petit morceau après l’autre, jusqu’à tout savoir'));
+  g.disabled = !!session;
+  g.addEventListener('click', openGuide);
+  box.append(g);
+  $('stepHelp').textContent = guide ? '' : STEPS.find((s) => s.key === step).help;
 }
 function paintPoem(st) {
   const box = $('poem');
   box.replaceChildren();
-  let i = 0;
+  const task = guide && guide.queue[0], blank = !!guide && !st && (guide.rest || task && task.k === 'pause');
+  $('legend').hidden = picking || blank || (!!task && !st && !task.step);
+  $('poem').hidden = blank; // pause ou fin du jour : pas de texte sous les yeux
+  if (blank) return;
+  let g = 0; // numéro du mot dans toute la poésie
+  const end = off + exp.length, first = exp.length ? words[0].li : 0, lastLine = exp.length ? words[words.length - 1].li : 0;
+  // le vers d'avant sert d'amorce ; en lecture libre, on voit toute la poésie en gris autour du passage
+  let lead = -1;
+  for (let i = first - 1; i >= 0; i--) if (Array.isArray(lines[i])) { lead = i; break; }
   // pendant qu'on parle, la dictée corrige encore les derniers mots : leur marque orange ou violette attend un peu
   const fresh = st && st.active && now() - st.lastAt < T.settle;
   if (st) st.pendShown = false;
-  for (const l of lines) {
-    if (!l) { box.append(el('span', 'gap')); continue; }
-    if (l.deco) { box.append(el('span', 'l deco', l.deco)); continue; }
-    const line = el('span', 'l');
+  lines.forEach((l, li) => {
+    const inside = li >= first && li <= lastLine, around = picking || (step === 'lire' && !guide);
+    if (!l) { if (inside || around) box.append(el('span', 'gap')); return; }
+    if (l.deco) { if (inside || around) box.append(el('span', 'l deco', l.deco)); return; }
+    const from = g; g += l.length;
+    if (!inside && !around && li !== lead) return;
+    const line = el('span', 'l' + (inside && !picking ? '' : picking ? ' pick' : ' off'));
     l.forEach((w, k) => {
-      const idx = i++;
+      const all = from + k, idx = all - off;
       let cls = 'w';
-      const said = st && idx < st.pos;
-      const bad = said && (st.skipped.has(idx) || st.other.has(idx) || st.approx.has(idx));
-      if (bad && fresh && idx >= st.pos - 3) { cls += ' pend'; st.pendShown = true; }
-      else if (said && st.skipped.has(idx)) cls += ' skip';
-      else if (said && st.other.has(idx)) cls += ' other';
-      else if (said && st.approx.has(idx)) cls += ' approx';
-      else if (said) cls += ' done';
-      if (st && st.hinted.has(idx)) cls += ' hinted';
-      if (!said && masked(idx)) cls += ' mask';
-      if (st && st.active && idx === st.pos) cls += ' next';
+      if (inside && !picking) {
+        const said = st && idx < st.pos;
+        const bad = said && (st.skipped.has(idx) || st.other.has(idx) || st.approx.has(idx));
+        if (bad && fresh && idx >= st.pos - 3) { cls += ' pend'; st.pendShown = true; }
+        else if (said && st.skipped.has(idx)) cls += ' skip';
+        else if (said && st.other.has(idx)) cls += ' other';
+        else if (said && st.approx.has(idx)) cls += ' approx';
+        else if (said) cls += ' done';
+        else if (hard.has(all)) cls += ' hard';
+        if (st && st.hinted.has(idx)) cls += ' hinted';
+        if (st && st.active && idx === st.pos) cls += ' next';
+        if (!said && masked(idx)) {
+          const m = step === 'initiales' && (/^([^\p{L}\d]*\p{L}{1,2}[’'])()$/u.exec(w) || /^([^\p{L}\d]*[\p{L}\d])(.*)$/u.exec(w));
+          if (m) { const n = el('span', cls, m[1]); if (m[2]) n.append(el('span', 'rest', m[2])); line.append(n); } else line.append(el('span', cls + ' mask', w));
+          if (k < l.length - 1 && !/[’'\-]$/.test(w)) line.append(' ');
+          return;
+        }
+      }
+      // choix d'un passage à l'étape des trous ou du par cœur : seul le début des vers est montré
+      if (picking && step !== 'lire' && k >= 3) { if (k === 3) line.append('…'); return; }
       line.append(el('span', cls, w));
       if (k < l.length - 1 && !/[’'\-]$/.test(w)) line.append(' ');
     });
+    if (picking) {
+      const on = sel && li >= sel.l0 && li <= sel.l1;
+      line.setAttribute('role', 'button'); line.tabIndex = 0; line.setAttribute('aria-pressed', String(!!on));
+      const tap = () => {
+        if (anchor === null) { anchor = li; sel = { l0: li, l1: li }; } else { sel = { l0: Math.min(anchor, li), l1: Math.max(anchor, li) }; anchor = null; }
+        setRange(sel.l0, sel.l1); renderPass(); paintPoem(null);
+      };
+      line.addEventListener('click', tap);
+      line.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tap(); } });
+    }
     box.append(line);
-  }
+  });
+  if (exp.length && end < allExp.length && !around0()) box.append(el('span', 'l off', '…'));
 }
+const around0 = () => picking || (step === 'lire' && !guide);
+
+// ---------- Toute la poésie ou un passage ----------
+// Strophes si la poésie en a ; sinon les morceaux du mode pas à pas
+function chunks() {
+  const out = [];
+  lines.forEach((l, i) => { if (!Array.isArray(l)) return; const p = out[out.length - 1]; if (p && !lines.slice(p.l1 + 1, i).length) p.l1 = i; else out.push({ l0: i, l1: i }); });
+  return out.length > 1 ? { name: 'Strophe', list: out } : { name: 'Partie', list: Guide.parts(counts()) };
+}
+function renderPass() {
+  const busy = !!session, c = chunks();
+  $('passBox').hidden = !!guide || busy;
+  if (guide || busy) return;
+  $('passAll').hidden = $('passPart').hidden = allWords.length < 12;
+  $('passAll').setAttribute('aria-pressed', String(!sel && !picking)); $('passPart').setAttribute('aria-pressed', String(!!sel || picking));
+  $('newHoles').hidden = step !== 'trous';
+  const list = $('passList');
+  list.replaceChildren(); list.hidden = !(sel || picking);
+  if (!list.hidden && c.list.length > 1) c.list.forEach((x, i) => {
+    const b = el('button', '', `${c.name} ${i + 1}`);
+    b.setAttribute('aria-pressed', String(!!sel && sel.l0 === x.l0 && sel.l1 === x.l1));
+    b.addEventListener('click', () => { anchor = null; choose({ l0: x.l0, l1: x.l1 }); });
+    list.append(b);
+  });
+  const n = sel ? lines.slice(sel.l0, sel.l1 + 1).filter(Array.isArray).length : 0;
+  $('passHelp').textContent = !sel && !picking ? '' : picking && !sel ? 'Touche une strophe, ou le premier puis le dernier vers du passage.'
+    : picking && anchor !== null ? '1 vers choisi. Touche le dernier vers du passage, ou commence.' : `${n} vers choisi${n > 1 ? 's' : ''}.${picking ? '' : ' Pour changer : « Un passage ».'}`;
+  $('go').hidden = picking && !sel;
+  $('go').textContent = sel ? 'Je commence ce passage' : 'Je commence';
+}
+function choose(x) { sel = x; picking = false; resetView(); }
+$('passAll').addEventListener('click', () => { anchor = null; choose(null); });
+$('passPart').addEventListener('click', () => { resetView(); picking = true; anchor = null; renderPass(); paintPoem(null); });
+$('newHoles').addEventListener('click', () => { const h = db.holes[slot()]; nextHoles(h && h.hard); resetView(); });
+
+// ---------- Pas à pas ----------
+const PROMPTS = ['Ferme les yeux : quelle image vois-tu ? Raconte-la.', 'Raconte ce morceau avec tes mots à toi, sans regarder.', 'Y a-t-il un mot que tu ne connais pas ? Demande à un grand, puis explique-le.', 'Invente un geste pour chaque vers, et refais-les en disant le texte.'];
+const TASKS = {
+  decouvre: ['Découvre la poésie', 'Lis-la en entier, dans ta tête ou avec un grand. De quoi parle-t-elle ?', 'C’est fait'],
+  lire: ['Lis à voix haute', 'Lis ce morceau à voix haute, lentement, en écoutant les mots.'],
+  sens: ['Raconte', '', 'C’est fait'],
+  trous: ['Avec des trous', 'Dis ce morceau. Retrouve les mots cachés dans ta tête avant de les dire.'],
+  initiales: ['La première lettre', 'Il ne reste que la première lettre de chaque mot. Dis ce morceau.'],
+  aide: ['Encore une fois, plus facile', 'Dis ce morceau avec la première lettre de chaque mot. On le reverra demain.'],
+  coeur: ['Par cœur !', 'Dis ce morceau sans le texte. Cherche bien : chercher aide à retenir.'],
+  pause: ['Petite pause', 'Va boire un verre d’eau ou regarde par la fenêtre. Ensuite, on verra ce qui reste dans ta tête.', 'Je suis de retour'],
+  lier: ['Enchaîne', 'Dis ces morceaux à la suite, par cœur.'],
+  revoir: ['Tu t’en souviens ?', 'Tu as appris ce passage un autre jour. Dis-le par cœur, sans le relire.'],
+  relire: ['On relit', 'Relis ce morceau à voix haute. Les mots en bleu sont ceux à retenir.'],
+  tout: ['Toute la poésie !', 'Tu connais tous les morceaux. Dis la poésie en entier.'],
+};
+const isoDay = (iso) => (iso ? Math.round(Date.parse(iso + 'T00:00:00Z') / 864e5) : null);
+const dayText = (n) => { const k = n - Guide.today(); return k <= 0 ? 'aujourd’hui' : k === 1 ? 'demain' : new Date(n * 864e5).toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }); };
+const gParts = () => Guide.parts(counts());
+function openGuide() {
+  if (session) return;
+  const list = gParts(); let g = db.guide[slot()];
+  if (!g || g.sig !== allWords.length || g.parts.length !== list.length) {
+    const exam = g && g.exam; g = db.guide[slot()] = Guide.fresh(list.length, allWords.length); g.exam = exam || null; // texte corrigé : on repart
+  }
+  guide = g; sel = null; picking = false; guide.fb = null;
+  if (g.day !== Guide.today()) Guide.plan(g, Guide.today());
+  save(); showTask();
+}
+function showTask() {
+  const list = gParts(), t = guide.queue[0], total = guide.done + guide.queue.length;
+  guide.rest = !t;
+  if (t) { step = t.step || 'lire'; setRange(list[t.a].l0, list[t.b].l1); if (t.step === 'trous') makeHoles(); }
+  hard = new Set(t && t.hard ? guide.miss || [] : []);
+  resetView();
+  $('gdBar').style.width = `${total ? Math.round(guide.done / total * 100) : 100}%`;
+  const k = Guide.known(guide), n = list.length, D = TASKS[t ? t.k : 'lire'];
+  if (t) {
+    $('gdCount').textContent = `Exercice ${guide.done + 1} sur ${total}`;
+    $('gdTitle').textContent = D[0];
+    $('gdText').textContent = t.k === 'sens' ? PROMPTS[(t.a + Guide.today()) % PROMPTS.length] : t.tries ? 'Nouvel essai ! ' + D[1] : D[1];
+    $('gdOk').hidden = !D[2]; $('gdOk').textContent = D[2] || '';
+    $('go').hidden = !!D[2]; $('go').textContent = 'Je commence';
+  } else {
+    const nx = Guide.next(guide);
+    $('gdCount').textContent = '';
+    $('gdTitle').textContent = k === n ? 'Tu connais toute la poésie !' : 'Fini pour aujourd’hui !';
+    $('gdText').textContent = (k ? `Tu connais ${k} morceau${k > 1 ? 'x' : ''} sur ${n}. ` : '') + (nx ? `Prochain rendez-vous : ${dayText(Math.max(nx, Guide.today() + 1))}. ` : 'Reviens demain. ') + 'Attendre un peu avant de revoir aide à retenir longtemps.';
+    $('gdOk').hidden = k === n; $('gdOk').textContent = 'Encore un morceau';
+    $('go').hidden = true;
+  }
+  $('gdOk').classList.toggle('primary', !!t); $('gdOk').classList.toggle('big', !!t); // « Encore un morceau » : possible, pas conseillé
+  $('gdSkip').hidden = !t; $('gdEnd').hidden = !t || guide.done < 6;
+  $('gdDateRow').hidden = !!t && guide.done > 0;
+  $('gdDate').value = guide.exam ? new Date(guide.exam * 864e5).toISOString().slice(0, 10) : '';
+  $('gdDots').replaceChildren(...list.map((_, i) => el('i', (guide.parts[i].lv >= 0 ? 'ok' : '') + (t && t.k !== 'decouvre' && i >= t.a && i <= t.b ? ' cur' : ''), String(i + 1))));
+  $('gdDots').setAttribute('aria-label', `${k} morceau${k > 1 ? 'x' : ''} sur ${n} appris`);
+}
+function guideStep(fn) { if (!guide || session) return; pending = null; fn(); save(); showTask(); }
+$('gdOk').addEventListener('click', () => guideStep(() => { if (guide.queue[0]) Guide.result(guide, [], [], Guide.today()); else Guide.plan(guide, Guide.today(), true); }));
+$('gdSkip').addEventListener('click', () => guideStep(() => Guide.skip(guide)));
+$('gdEnd').addEventListener('click', () => guideStep(() => { guide.queue = []; }));
+$('gdDate').addEventListener('change', () => guideStep(() => { const d = isoDay($('gdDate').value); guide.exam = d && d > Guide.today() ? d : null; if (!guide.done && !guide.queue.some((t) => t.tries)) Guide.plan(guide, Guide.today()); }));
+// Fin d'un exercice lu ou dit : bilan court, puis « Suite »
+function guideDone(st, miss) {
+  const g = guide, t = g.queue[0], list = gParts(), sizes = [], helps = [];
+  for (let i = t.a; i <= t.b; i++) {
+    const inPart = (k) => { const li = allWords[k].li; return li >= list[i].l0 && li <= list[i].l1; };
+    sizes.push(list[i].n); helps.push([...miss].filter(inPart).length);
+  }
+  g.miss = [...miss];
+  const ok = Guide.result(g, helps, sizes, Guide.today());
+  save();
+  const b = $('bravo'), n = miss.size;
+  b.replaceChildren(el('h2', '', t.step === 'lire' ? 'Bien lu !' : ok ? (n ? 'Bravo !' : 'Bravo, sans aucune aide !') : 'Presque !'));
+  b.append(el('p', '', t.step === 'lire' ? 'On passe à la suite.' : ok ? (n ? `${n} mot${n > 1 ? 's' : ''} à surveiller.` : 'Tu peux être fier de ton travail.')
+    : t.tries ? 'Ce morceau est difficile : on le reprendra demain. C’est normal, et chercher sert déjà à apprendre.' : `${n} mots t’ont échappé. On relit le morceau, puis tu réessaies.`));
+  const row = el('div', 'row'), nx = el('button', 'primary big', 'Suite');
+  nx.id = 'gdNext'; nx.addEventListener('click', () => { if (guide === g && !session) showTask(); });
+  row.append(nx); b.append(row); b.hidden = false;
+  $('go').hidden = true; $('guide').hidden = true;
+}
+
 function resetView() {
-  pending = null;
+  pending = null; picking = false; anchor = null;
+  if (!guide) { hard = new Set(); if (sel) setRange(sel.l0, sel.l1); else { off = 0; words = allWords; exp = allExp; } if (step === 'trous') makeHoles(); }
+  $('guide').hidden = !guide;
   $('noPlane').hidden = !!db.plane;
   $('bravo').hidden = true;
   $('plane').hidden = true;
@@ -1121,7 +1345,7 @@ function resetView() {
   $('status').textContent = '';
   $('go').hidden = false; $('stop').hidden = true; $('resume').hidden = true; $('wake').hidden = true; $('wakeHelp').hidden = true;
   $('go').textContent = 'Je commence';
-  renderSteps();
+  renderSteps(); renderPass();
   paintPoem(null);
 }
 $('rdBack').addEventListener('click', () => { pending = null; if (session) session.end(false); openLibrary(); });
@@ -1197,13 +1421,14 @@ window.addEventListener('online', () => {
 // de recharger la page sur la même poésie et la même étape (« Réveiller l'écoute »).
 const ear = {
   rec: null, open: false, opens: 0, cur: null, readyOnce: false, everRes: 0, dupSeen: false,
-  base: '', finals: '', interim: '', error: null, cuts: [], closing: null, idleTimer: null, netTimer: null,
+  base: '', finals: '', interim: '', old: null, keys: [], spent: [], lastFinal: true, error: null, cuts: [], closing: null, idleTimer: null, netTimer: null,
 };
 const earWords = (interim = true) => tokens(spellNumbers(ear.base + ' ' + ear.finals + (interim ? ' ' + ear.interim : ''))).map(word);
 function earKeep() { ear.base += ' ' + ear.finals + ' ' + ear.interim; ear.finals = ear.interim = ''; }
 function earOpen() {
   const rec = new API();
   ear.rec = rec; ear.open = true; ear.opens++; ear.error = null; ear.dupSeen = false;
+  ear.old = null; ear.keys = []; ear.spent = []; ear.lastFinal = true; // liste neuve
   // res : résultats reçus par cette ouverture ; before : résultats reçus avant elle dans la page
   ear.cur = { n: ear.opens, ready: 0, res: 0, before: ear.everRes };
   if (session) { session.recs++; session.opened.push(ear.cur); }
@@ -1281,13 +1506,37 @@ function earEnded() {
   try { earOpen(); } catch (er) { stop('J’ai arrêté d’écouter. Touche « Je continue ».', 'relance impossible'); }
 }
 // Résultats de la dictée (repris de la 0.2.0).
+// L'écoute reste ouverte d'une séance à l'autre : ear.old garde, résultat par résultat, ce qui était déjà entendu avant
+// « Je commence ». Seule la suite compte. Sans cela, un enfant qui redit le même passage serait pris pour un doublon de Safari.
+const nw = (k) => (k ? k.split(' ').length : 0);
+function newPart(list, r, st) {
+  const t = list[r][0].transcript, k = key(t), o = ear.old && r < ear.old.length ? ear.old[r] : null;
+  if (o) return nw(k) <= nw(o) ? '' : tokens(t).slice(nw(o)).join(' ');
+  if (!st || !ear.old || !k) return t;
+  // résultat neuf qui commence par tout l'ancien texte : l'enfant répète, ou Safari redonne tout ? S'il répète, on a d'abord
+  // vu le début seul, ou il a eu le temps de le dire.
+  for (const p of [ear.old.filter(Boolean).join(' '), ear.old.filter(Boolean).pop() || '']) {
+    if (nw(p) < 4 || !startsWords(k, p)) continue;
+    if (!st.rep) st.rep = st.sawStart || (k === p && now() - st.t0 > nw(p) * 200) ? 'répète' : 'doublon';
+    return st.rep === 'répète' ? t : tokens(t).slice(nw(p)).join(' ');
+  }
+  st.sawStart = true;
+  return t;
+}
 function heard(e) {
   const st = session;
+  // liste repartie de zéro : plus rien d'ancien dedans
+  if (ear.old && ear.old.length) {
+    const k0 = e.results.length ? key(e.results[0][0].transcript) : '', o0 = ear.old[0] || '', two = (x) => x.split(' ').slice(0, 2).join(' ');
+    if (e.results.length < ear.old.length || (nw(o0) >= 3 && (nw(k0) < nw(o0) * .6 || two(k0) !== two(o0)))) ear.old = null;
+  }
+  ear.keys = Array.from(e.results, (x) => key(x[0].transcript));
+  ear.lastFinal = !e.results.length || e.results[e.results.length - 1].isFinal;
   // Safari peut redonner dans un résultat tout le texte déjà entendu (doublon) : on garde alors la version complète.
   const segs = [];
   let mid = '', dup = false;
   for (let r = 0; r < e.results.length; r++) {
-    const t = e.results[r][0].transcript, k = key(t);
+    const t = newPart(e.results, r, st), k = key(t);
     if (!e.results[r].isFinal) { mid += ' ' + t; continue; }
     if (!k) continue;
     const allK = segs.map((x) => x.k).join(' '), last = segs[segs.length - 1];
@@ -1318,6 +1567,9 @@ $('wake').addEventListener('click', wakeUp);
 let wokeUp = false; // page rechargée par « Réveiller l'écoute » (noté dans le rapport de la séance suivante)
 function startSession(net0) {
   if (session) finish(session, false); // jamais deux séances à la fois
+  if (!exp.length) return;
+  if (step === 'trous' && holesUsed) makeHoles(); // « Recommencer » : d'autres mots cachés
+  picking = false; anchor = null;
   if (!API) { $('status').textContent = 'Ce navigateur ne sait pas écouter : ouvre la page dans Safari.'; return; }
   const st = {
     t0: now(), askedAt: now(), date: new Date(), active: true, recs: 0, ends: 0, relaunch: [], errors: [], pauses: [], closes: [], net: [], opened: [],
@@ -1325,18 +1577,21 @@ function startSession(net0) {
     skipped: new Set(), pardon: new Set(), approx: new Map(), other: new Map(), cSkipped: [], cApprox: new Map(), hinted: new Set(), hints: 0,
     openAt: 0, firstOpen: null, firstWord: null, lastAt: 0, readyAt: 0, waitOpen: true, hintLevel: 0, pendShown: false,
     timer: null, net0, wake: null,
-    kid: db.kid, poemId: poem.id, step, // fixés au début : la fin s'enregistre pour eux
+    kid: db.kid, poemId: poem.id, step, guided: !!guide, whole: exp.length === allExp.length, // fixés au début : la fin s'enregistre pour eux
   };
   wokeUp = false;
   // ce qui a été entendu avant « Je commence » ne compte pas (un résultat provisoire en cours, si : il peut être la poésie)
-  ear.base = '';
-  st.from = earWords(false).length;
+  ear.old = ear.keys.slice();
+  if (!ear.lastFinal && ear.old.length) ear.old[ear.old.length - 1] = ear.spent[ear.old.length - 1] || '';
+  ear.base = ear.finals = ear.interim = '';
+  st.from = 0;
   session = st;
   st.end = (finished) => finish(st, finished);
   $('bravo').hidden = true;
   $('go').hidden = true; $('stop').hidden = false; $('resume').hidden = true; $('wake').hidden = true; $('wakeHelp').hidden = true;
   $('status').textContent = 'Je prépare mes oreilles…';
-  renderSteps();
+  $('guide').hidden = true;
+  renderSteps(); renderPass();
   keepAwake(st);
   listen(st);
   paintPoem(st);
@@ -1421,7 +1676,7 @@ function tick(st) {
     st.other.set(st.pos, heardWords(st).slice(-st.extra).map((w) => w.raw).join(' ')); st.pos = exp.length; paintPoem(st); finish(st, true); return;
   }
   // étape 2 : on ne souffle que les mots cachés
-  if (st.openAt && step !== 'lire' && (step === 'coeur' || masked(st.pos))) {
+  if (st.openAt && step !== 'lire' && masked(st.pos)) {
     const idle = t - Math.max(st.lastAt, st.readyAt);
     const wait = T.stall + st.hintLevel * T.step + (st.lastAt || st.pos ? 0 : T.first);
     if (st.pos < exp.length && st.hintLevel < 3 && idle > wait) {
@@ -1490,7 +1745,7 @@ $('resume').addEventListener('click', () => {
 // « Réveiller l'écoute » : on recharge la page sur la même poésie et la même étape (une page neuve rouvre une écoute neuve).
 const WAKE_KEY = 'poesies-reveil';
 function wakeUp() {
-  try { sessionStorage.setItem(WAKE_KEY, JSON.stringify({ poem: poem && poem.id, step, kid: db.kid, at: Date.now() })); } catch (e) { /* rien */ }
+  try { sessionStorage.setItem(WAKE_KEY, JSON.stringify({ poem: poem && poem.id, step, sel, guided: !!guide, kid: db.kid, at: Date.now() })); } catch (e) { /* rien */ }
   if (session) finish(session, false);
   earClose('réveil', true);
   location.reload();
@@ -1502,6 +1757,7 @@ function finish(st, finished) {
   clearTimeout(st.timer);
   try { if (st.wake) st.wake.release(); } catch (e) { /* rien */ }
   session = null;
+  ear.spent = ear.keys.slice();
   pending = null;
   armIdle();
   renderMic();
@@ -1513,28 +1769,51 @@ function finish(st, finished) {
   const help = st.hints + st.skipped.size + st.other.size;
   const stars = help === 0 ? 3 : help <= 2 ? 2 : 1;
   logSession(st, finished, stars, dur);
-  if (!finished) { $('status').textContent = ''; renderSteps(); paintPoem(st); return; }
-  db.hist.push({ kid: st.kid, poem: st.poemId, date: new Date().toISOString(), step: st.step, stars, hints: st.hints, skipped: st.skipped.size, other: st.other.size, approx: st.approx.size, dur });
+  const miss = new Set([...st.hinted, ...st.skipped, ...st.other.keys()].map((i) => i + off));
+  if (st.step === 'trous') { nextHoles([...miss]); holesUsed = true; }
+  if (!finished) { $('status').textContent = ''; renderSteps(); renderPass(); if (guide) $('guide').hidden = false; $('go').hidden = false; $('go').textContent = 'Recommencer'; paintPoem(st); return; }
+  if (guide) {
+    if (st.whole && st.step === 'coeur') db.hist.push({ kid: st.kid, poem: st.poemId, date: new Date().toISOString(), step: 'coeur', stars, hints: st.hints, skipped: st.skipped.size, other: st.other.size, approx: st.approx.size, dur });
+    $('status').textContent = '';
+    guideDone(st, miss); renderSteps(); paintPoem(st);
+    return;
+  }
+  // un passage ne compte pas dans les étoiles de la poésie
+  if (st.whole) db.hist.push({ kid: st.kid, poem: st.poemId, date: new Date().toISOString(), step: st.step, stars, hints: st.hints, skipped: st.skipped.size, other: st.other.size, approx: st.approx.size, dur });
   save();
   $('status').textContent = '';
   const b = $('bravo');
   b.replaceChildren();
-  const h = el('h2', '', stars === 3 ? 'Bravo, sans aucune aide !' : stars === 2 ? 'Très bien !' : 'Tu as dit toute la poésie !');
+  const h = el('h2', '', stars === 3 ? 'Bravo, sans aucune aide !' : stars === 2 ? 'Très bien !' : st.whole ? 'Tu as dit toute la poésie !' : 'Tu as dit tout le passage !');
   const bits = [];
   bits.push(st.hints ? `${st.hints} mot${st.hints > 1 ? 's' : ''} soufflé${st.hints > 1 ? 's' : ''}` : 'aucun mot soufflé');
   bits.push(st.skipped.size ? `${st.skipped.size} mot${st.skipped.size > 1 ? 's' : ''} sauté${st.skipped.size > 1 ? 's' : ''} (en orange)` : 'aucun mot sauté');
   if (st.other.size) bits.push(`${st.other.size} mot${st.other.size > 1 ? 's' : ''} dit${st.other.size > 1 ? 's' : ''} autrement (en orange)`);
   b.append(starsEl(stars), h, el('p', '', bits.join(', ') + `, en ${dur} s.`));
   const idx = STEPS.findIndex((s) => s.key === step);
-  if (stars >= 2 && idx < STEPS.length - 1) {
+  if (!st.whole) {
+    const row = el('div', 'row'), after = nextPassage(); row.style.justifyContent = 'center';
+    if (after) { const n = el('button', 'primary', 'Passage suivant'); n.id = 'passNext'; n.addEventListener('click', () => choose(after)); row.append(n); }
+    const w = el('button', after ? '' : 'primary', 'Toute la poésie'); w.addEventListener('click', () => choose(null)); row.append(w);
+    b.append(el('p', 'small', 'Les étoiles de la poésie se gagnent en la disant en entier.'), row);
+  } else if (stars >= 2 && idx < STEPS.length - 1) {
     const nx = el('button', 'primary', 'Étape suivante : ' + STEPS[idx + 1].n.replace(/^\d\. /, ''));
     nx.addEventListener('click', () => { step = STEPS[idx + 1].key; resetView(); });
     const row = el('div', 'row'); row.style.justifyContent = 'center'; row.append(nx);
     b.append(row);
   }
   b.hidden = false;
-  renderSteps();
+  renderSteps(); renderPass();
+  $('go').textContent = step === 'trous' ? 'Recommencer avec d’autres trous' : 'Recommencer';
   paintPoem(st);
+}
+// Après une strophe, la suivante ; après un choix de vers, le même nombre de vers
+function nextPassage() {
+  if (!sel) return null;
+  const c = chunks().list, i = c.findIndex((x) => x.l0 === sel.l0 && x.l1 === sel.l1);
+  if (i >= 0) return c[i + 1] || null;
+  const vs = lines.map((l, k) => (Array.isArray(l) ? k : -1)).filter((k) => k >= 0), n = vs.filter((k) => k >= sel.l0 && k <= sel.l1).length, rest = vs.filter((k) => k > sel.l1).slice(0, n);
+  return rest.length ? { l0: rest[0], l1: rest[rest.length - 1] } : null;
 }
 
 // ---------- Rapport d'essai (des nombres seulement) ----------
@@ -1554,7 +1833,7 @@ function logSession(st, finished, stars, dur) {
   const entry = {
     v: VERSION, when: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
     dev: device(), home: standalone, kid: db.kids.findIndex((k) => k.id === st.kid) + 1, step: st.step,
-    n: exp.length, verses: lines.filter(Boolean).length, said: Math.min(st.pos, exp.length), fin: finished, stars: finished ? stars : null,
+    n: exp.length, verses: new Set(words.map((w) => w.li)).size, part: !st.whole, guided: st.guided, said: Math.min(st.pos, exp.length), fin: finished, stars: finished ? stars : null,
     hints: st.hints, skipped: st.skipped.size, other: st.other.size, approx: st.approx.size, pardon: st.pardon.size, dur,
     open: st.firstOpen, kept: st.kept, woke: st.woke, first: st.firstWord, recs: st.recs, ends: st.ends, relaunch: st.relaunch.slice(0, 30), errors: st.errors.slice(0, 30),
     res: st.opened.slice(0, 20).map((c) => `n° ${c.n} : ${c.res}`), closes: st.closes.slice(0, 10),
@@ -1581,11 +1860,11 @@ function detailWords(st) {
 const fr = (x) => (x == null ? '—' : String(typeof x === 'number' ? Math.round(x * 10) / 10 : x).replace('.', ','));
 function reportText() {
   if (!db.log.length) return '';
-  const STEPN = { lire: 'je lis', trous: 'avec des trous', coeur: 'par cœur' };
+  const STEPN = { lire: 'je lis', trous: 'avec des trous', coeur: 'par cœur', initiales: 'première lettre' };
   const out = [`Poésies ${VERSION} — rapport technique (des nombres seulement)`, `${db.kids.length} enfant(s), ${db.poems.length} poésie(s) sur l’iPad`];
   db.log.forEach((e, i) => {
     out.push('');
-    out.push(`Séance ${i + 1} : ${e.when}, ${e.dev}, écran d’accueil ${e.home ? 'oui' : 'non'}, page ${e.v}, enfant ${e.kid}, étape « ${STEPN[e.step] || e.step} », ${e.n} mots, ${e.verses} vers`);
+    out.push(`Séance ${i + 1} : ${e.when}, ${e.dev}, écran d’accueil ${e.home ? 'oui' : 'non'}, page ${e.v}, enfant ${e.kid}, étape « ${STEPN[e.step] || e.step} »${e.guided ? ' (pas à pas)' : e.part ? ' (passage)' : ''}, ${e.n} mots, ${e.verses} vers`);
     out.push(`  fin : ${e.fin ? 'oui' : 'non (arrêtée)'} ; mots atteints ${e.said}/${e.n}, soufflés ${e.hints}, sautés ${e.skipped}, dits autrement ${e.other || 0}, presque ${e.approx}${e.pardon != null ? `, petits mots accordés ${e.pardon}` : ''}${e.stars ? `, ${e.stars} étoile(s)` : ''} ; durée ${e.dur} s`);
     out.push(`  écoute : ${e.kept ? 'gardée de la séance d’avant' : `ouverte en ${fr(e.open)} s`}${e.woke ? ' (page réveillée)' : ''}, 1er mot reçu après ${fr(e.first)} s ; ouvertures ${e.recs}, fins ${e.ends}, relances à ${e.relaunch.length ? e.relaunch.map(fr).join(', ') + ' s' : 'aucune'}`);
     if (e.res) out.push(`  résultats reçus par ouverture : ${e.res.length ? e.res.join(' ; ') : '—'}${e.closes && e.closes.length ? ' ; fermetures : ' + e.closes.map(fr).join(' ; ') : ''}`);
@@ -1664,6 +1943,7 @@ function renderKidAdmin() {
       if (!confirm(`Supprimer ${k.name} et ses progrès de cet iPad ?`)) return;
       db.kids = db.kids.filter((x) => x !== k);
       db.hist = db.hist.filter((h) => h.kid !== k.id);
+      forget((x) => x.startsWith(k.id + '|'));
       if (db.kid === k.id) db.kid = db.kids.length ? db.kids[0].id : null;
       save(); renderKidAdmin();
     });
@@ -1684,6 +1964,7 @@ function renderPoemAdmin() {
       if (!confirm(`Supprimer « ${p.title} » de cet iPad, avec les progrès de tous les enfants ?`)) return;
       db.poems = db.poems.filter((x) => x !== p);
       db.hist = db.hist.filter((h) => h.poem !== p.id);
+      forget((x) => x.endsWith('|' + p.id));
       save(); renderPoemAdmin();
     });
     row.append(el('span', 'nm', p.title));
@@ -1703,10 +1984,10 @@ function renderPoemAdmin() {
   // retour après « Réveiller l'écoute » : même enfant, même poésie, même étape
   let w = null;
   try { w = JSON.parse(sessionStorage.getItem(WAKE_KEY)); sessionStorage.removeItem(WAKE_KEY); } catch (e) { /* rien */ }
-  if (w && Date.now() - w.at < 600000 && db.kids.some((k) => k.id === w.kid) && db.poems.some((p) => p.id === w.poem) && STEPS.some((x) => x.key === w.step)) {
+  if (w && Date.now() - w.at < 600000 && db.kids.some((k) => k.id === w.kid) && db.poems.some((p) => p.id === w.poem) && (w.guided || STEPS.some((x) => x.key === w.step))) {
     db.kid = w.kid; wokeUp = true;
     openPoem(w.poem);
-    step = w.step; resetView();
+    if (w.guided) openGuide(); else { guide = null; step = w.step; sel = w.sel && Array.isArray(lines[w.sel.l0]) && Array.isArray(lines[w.sel.l1]) ? w.sel : null; resetView(); }
     $('status').textContent = 'Écoute réveillée. Touche « Je commence ».';
   } else if (db.kids.length === 1 && kidOf()) openLibrary(); else openWho();
 }

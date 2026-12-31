@@ -198,6 +198,7 @@ const FORBIDDEN = ['corbeau', 'Corbeau', 'renard', 'fromage', 'ramage', 'Léa', 
       await page.waitForTimeout(700);
       check(pend === 1 && early === 0 && (await count('.poem .w.other')) === 1, `${tag} mot faux : marque orange montrée une fois la dictée posée (${pend} en attente, puis ${await count('.poem .w.other')})`);
       await page.click('#stop');
+      await say(pw[0] + ' tenait en son bec un gâteau maître renard'); // la dictée rend définitif le résultat en cours, après « J'arrête »
       await page.click('#step-coeur');
 
       // Un vers entier oublié : on le retrouve plus loin, ses 6 mots sont sautés

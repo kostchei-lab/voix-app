@@ -3,7 +3,7 @@
 const CACHE = 'poesies-0.3.0';
 // Lecture des photos (8 Mo) : gardée à la première utilisation, reprise telle quelle d'une version à l'autre.
 const READER = 'poesies-lecture-1';
-const SHELL = ['./', 'index.html', 'photo.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+const SHELL = ['./', 'index.html', 'photo.js', 'guide.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));

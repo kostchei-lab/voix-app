@@ -64,6 +64,11 @@ Les notes de projet et les recherches sont ailleurs, dans un dépôt privé.
   encadrés et listés, encre non lue encadrée en pointillé, relecture à cocher photo par photo avant d'enregistrer. Texte commencé gardé si
   l'iPad recharge la page ; poésie enregistrée corrigeable (page des parents). Pour du texte imprimé, pas pour l'écriture à la main. Tests : `node tests/e2e-poesies-photo.cjs . <captures>`,
   mesure sur photos simulées : `node tests/mesure-photo.cjs`.
+  Aussi dans la 0.3.0 : **trous qui changent** à chaque tour (tous les mots cachés en trois tours, mots ratés remis) ; **un passage** au
+  choix (strophe, ou premier et dernier vers) aux trois étapes, sans compter dans les étoiles ; **mode « pas à pas »**
+  (`poesies/guide.js`) : morceaux de 2 à 6 vers, lecture à voix haute, sens, trous, première lettre, par cœur différé, enchaînement,
+  rappels après 1, 3, 7, 14, 30 jours, date de récitation. Corrigé : redire deux fois de suite le même texte n'est plus pris pour un
+  doublon de Safari. Tests : `node tests/guide.test.cjs`, `node tests/e2e-poesies-guide.cjs . <captures>`.
 - **`souffleur/`, Souffleur** (iPhone, théâtre), phase « travailler le jeu » : la lecture de Claude (mots à appuyer,
   respirations, intention, conseil) à côté de chaque réplique, et pour chaque prise le débit, les pauses, la mélodie
   (étendue, fin montante ou descendante) et le volume, avec réécoute et rappel de la prise précédente. Réutilise le micro
