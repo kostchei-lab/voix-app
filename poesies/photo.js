@@ -239,9 +239,9 @@ const Photo = (() => {
       if (best.conf > 72 && best.good >= 12) break;
     }
     if (best.good < 6 || best.conf < 45) throw fail('illisible');
-    // image montrée au parent : resserrée autour des lignes lues, avec une marge (une ligne oubliée juste à côté reste visible)
-    const c = best.canvas, m = Math.round(c.width * .05), [x0, y0] = [Math.max(0, best.box[0] - m), Math.max(0, best.box[1] - m * 2)];
-    const out = canvas(Math.min(c.width, best.box[2] + m) - x0, Math.min(c.height, best.box[3] + m * 2) - y0);
+    // image montrée au parent : resserrée en largeur pour être lisible, mais toute la hauteur gardée (une strophe oubliée reste visible)
+    const c = best.canvas, m = Math.round(c.width * .05), x0 = Math.max(0, best.box[0] - m), y0 = 0;
+    const out = canvas(Math.min(c.width, best.box[2] + m) - x0, c.height);
     out.getContext('2d').drawImage(c, -x0, -y0);
     best.canvas = out;
     best.doubts = best.doubts.map((d) => ({ ...d, box: { x0: d.box.x0 - x0, y0: d.box.y0 - y0, x1: d.box.x1 - x0, y1: d.box.y1 - y0 } }));
