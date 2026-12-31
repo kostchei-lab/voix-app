@@ -69,7 +69,7 @@ const Guide = (() => {
       const l = q[q.length - 1];
       if (l.k === 'lier' && l.a === 0 && l.b === last) l.k = 'tout'; else q.push(T('tout', 'coeur', 0, last));
     }
-    s.queue = q; s.day = today; s.done = 0;
+    s.queue = q; s.day = today; s.done = 0; s.fails = 0;
     return q;
   }
   const allowed = (n) => Math.max(1, Math.floor(n * .08)); // la dictée se trompe parfois : une aide est toujours pardonnée
@@ -79,22 +79,40 @@ const Guide = (() => {
   function result(s, helps, sizes, today) {
     const t = s.queue.shift();
     s.done++;
-    if (!t.step || t.step === 'lire') { if (t.k === 'decouvre') s.seen = true; return true; }
+    if (!t.step) { if (t.k === 'decouvre') s.seen = true; return true; }
+    if (t.step === 'lire') { // un grand bout pas lu : on relit une fois
+      if (t.tries || !helps.some((h, i) => h > sizes[i] / 3)) return true;
+      s.queue.unshift({ ...t, tries: 1 });
+      return false;
+    }
     const bad = helps.map((h, i) => h > allowed(sizes[i]));
     const ok = !bad.includes(true);
     if (t.k === 'revoir' && !t.tries) helps.forEach((_, i) => { const p = s.parts[t.a + i]; p.lv = bad[i] ? 0 : p.lv + 1; p.due = due(s, p.lv, today); });
-    if (t.k === 'coeur' && (ok || t.tries)) { const p = s.parts[t.a]; p.lv = 0; p.due = due(s, 0, today); }
-    if (ok) return true;
+    if (t.k === 'coeur' && ok) { const p = s.parts[t.a]; p.lv = 0; p.due = due(s, 0, today); }
+    if (ok || t.k === 'aide') return ok; // l'essai plus facile ne relance jamais de cycle
     // le morceau le plus faible : relu, puis nouvel essai ; second échec : un essai plus facile et on avance (à revoir demain)
     const w = t.a + helps.indexOf(Math.max(...helps));
     if (!t.tries) s.queue.unshift({ ...T('relire', 'lire', w), hard: true }, { ...t, tries: 1 });
     else {
+      if (t.k === 'coeur') { // pas su : il reviendra demain comme un nouveau morceau, et rien ne s'enchaîne dessus aujourd'hui
+        s.queue = s.queue.filter((q) => !((q.k === 'lier' || q.k === 'tout') && q.a <= t.a && q.b >= t.a));
+        if (++s.fails >= 2) s.queue = []; // deux morceaux ratés : assez pour aujourd'hui
+      }
       if (t.step === 'coeur') s.queue.unshift(T('aide', 'initiales', w));
       for (let i = t.a; i <= t.b; i++) if (bad[i - t.a] && s.parts[i].lv > 0) { s.parts[i].lv = 0; s.parts[i].due = due(s, 0, today); }
     }
     return false;
   }
   function skip(s) { const t = s.queue.shift(); s.done++; if (t && t.k === 'decouvre') s.seen = true; }
+  // Texte corrigé par le parent : un morceau garde son niveau si son texte est le même, ou si le découpage n'a pas changé
+  function carry(old, s, today) {
+    s.parts.forEach((p, i) => {
+      const o = old.parts.find((x) => x.txt && x.txt === p.txt) || (old.parts.length === s.parts.length ? old.parts[i] : null);
+      if (o) { p.lv = o.lv; p.due = o.due == null ? null : Math.max(o.due, today); }
+    });
+    s.exam = old.exam || null; s.seen = !!old.seen;
+    return s;
+  }
   const next = (s) => { const d = s.parts.filter((p) => p.lv >= 0).map((p) => p.due); return d.length ? Math.min(...d) : null; };
 
   // Trous : les mots sont groupés par trois ; à chaque tour un autre mot de chaque groupe est caché. En trois tours, tous
@@ -106,6 +124,6 @@ const Guide = (() => {
     return out;
   }
   const today = () => { if (typeof window !== 'undefined' && window.__DAY != null) return window.__DAY; const d = new Date(); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5); };
-  return { parts, fresh, known, plan, result, skip, next, holes, allowed, today, quota };
+  return { carry, parts, fresh, known, plan, result, skip, next, holes, allowed, today, quota };
 })();
 if (typeof module !== 'undefined') module.exports = Guide;

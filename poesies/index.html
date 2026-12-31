@@ -299,7 +299,7 @@ const VERSION = '0.3.0';
 // délai d'attente de la vérification du réseau ; vérification du réseau pendant la séance.
 // silence après un dernier mot mal compris (la séance finit) ; nouvelle vérification pendant que la carte « Mode avion » est affichée ;
 // écoute gardée ouverte sans séance ; écoute rouverte sans aucun résultat → sourde ; marques des derniers mots montrées après ce calme.
-const T = Object.assign({ stall: 3000, step: 2500, first: 1500, deaf: 15000, ping: 2500, recheck: 15000, lastWord: 1500, planePoll: 2000, idle: 180000, sourde: 10000, settle: 1000 }, window.__TIMING || {});
+const T = Object.assign({ tap: 600, stall: 3000, step: 2500, first: 1500, deaf: 15000, ping: 2500, recheck: 15000, lastWord: 1500, planePoll: 2000, idle: 180000, sourde: 10000, settle: 1000 }, window.__TIMING || {});
 const WINDOW = 45; // mots suivis à la fois à partir du dernier passage arrêté (on peut sauter quelques vers)
 const KEEP = 8;    // derniers mots reconnus qui restent révisables (la dictée corrige ses résultats provisoires)
 const STEPS = [
@@ -866,6 +866,8 @@ $('edSave').addEventListener('click', () => {
   if (ph.src && !ph.result) { $('edMsg').textContent = 'Une photo n’est pas encore lue : touche « Lire le texte » ou « Retirer la photo ».'; return; }
   if (ph.queue.length) { $('edMsg').textContent = 'Il reste une photo à lire : touche « Photo suivante ».'; return; }
   if (!title || !text) { $('edMsg').textContent = 'Il faut un titre et un texte.'; return; }
+  const long = Math.max(...text.split('\n').map((l) => l.split(' ').length));
+  if (long > 25 && ph.longOk !== text) { ph.longOk = text; $('edMsg').textContent = `Une ligne fait ${long} mots : va à la ligne à chaque vers (ou à chaque phrase), pour que l’enfant apprenne par petits morceaux. Pour garder le texte ainsi, touche de nouveau « Enregistrer ».`; return; }
   if (unchecked()) { $('edMsg').textContent = 'Compare d’abord le texte avec la photo, puis coche la case sous le texte.'; return; }
   if (ph.edit) {
     const p = ph.edit, was = { ...p };
@@ -1157,7 +1159,7 @@ function renderSteps() {
 function paintPoem(st) {
   const box = $('poem');
   box.replaceChildren();
-  const task = guide && guide.queue[0], blank = !!guide && !st && (guide.rest || task && task.k === 'pause');
+  const task = guide && guide.queue[0], blank = !!guide && !st && (guide.rest || task && (task.k === 'pause' || (task.k === 'sens' && promptOf(task) < 2)));
   $('legend').hidden = picking || blank || (!!task && !st && !task.step);
   $('poem').hidden = blank; // pause ou fin du jour : pas de texte sous les yeux
   if (blank) return;
@@ -1197,8 +1199,8 @@ function paintPoem(st) {
           return;
         }
       }
-      // choix d'un passage à l'étape des trous ou du par cœur : seul le début des vers est montré
-      if (picking && step !== 'lire' && k >= 3) { if (k === 3) line.append('…'); return; }
+      // choix d'un passage à l'étape des trous ou du par cœur : seul le premier mot de chaque vers est montré
+      if (picking && step !== 'lire' && k >= 1) { if (k === 1) line.append('…'); return; }
       line.append(el('span', cls, w));
       if (k < l.length - 1 && !/[’'\-]$/.test(w)) line.append(' ');
     });
@@ -1252,7 +1254,8 @@ $('passPart').addEventListener('click', () => { resetView(); picking = true; anc
 $('newHoles').addEventListener('click', () => { const h = db.holes[slot()]; nextHoles(h && h.hard); resetView(); });
 
 // ---------- Pas à pas ----------
-const PROMPTS = ['Ferme les yeux : quelle image vois-tu ? Raconte-la.', 'Raconte ce morceau avec tes mots à toi, sans regarder.', 'Y a-t-il un mot que tu ne connais pas ? Demande à un grand, puis explique-le.', 'Invente un geste pour chaque vers, et refais-les en disant le texte.'];
+const PROMPTS = ['Ferme les yeux : quelle image vois-tu ? Raconte-la.', 'Raconte ce morceau avec tes mots à toi.', 'Y a-t-il un mot que tu ne connais pas ? Demande à un grand, puis explique-le.', 'Invente un geste pour chaque vers, et refais-les en disant le texte.'];
+const promptOf = (t) => (t.a + Guide.today()) % PROMPTS.length; // les deux premières consignes se font sans le texte
 const TASKS = {
   decouvre: ['Découvre la poésie', 'Lis-la en entier, dans ta tête ou avec un grand. De quoi parle-t-elle ?', 'C’est fait'],
   lire: ['Lis à voix haute', 'Lis ce morceau à voix haute, lentement, en écoutant les mots.'],
@@ -1273,8 +1276,11 @@ const gParts = () => Guide.parts(counts());
 function openGuide() {
   if (session) return;
   const list = gParts(); let g = db.guide[slot()];
-  if (!g || g.sig !== allWords.length || g.parts.length !== list.length) {
-    const exam = g && g.exam; g = db.guide[slot()] = Guide.fresh(list.length, allWords.length); g.exam = exam || null; // texte corrigé : on repart
+  const texts = list.map((p) => allWords.map((w, i) => (w.li >= p.l0 && w.li <= p.l1 ? allExp[i].n : '')).filter(Boolean).join(' '));
+  if (!g || g.parts.length !== list.length || g.parts.some((p, i) => p.txt !== texts[i])) {
+    const s = Guide.fresh(list.length, allWords.length);
+    s.parts.forEach((p, i) => { p.txt = texts[i]; });
+    g = db.guide[slot()] = g ? Guide.carry(g, s, Guide.today()) : s; // texte corrigé : le programme du jour est refait, les niveaux gardés
   }
   guide = g; sel = null; picking = false; guide.fb = null;
   if (g.day !== Guide.today()) Guide.plan(g, Guide.today());
@@ -1285,21 +1291,22 @@ function showTask() {
   guide.rest = !t;
   if (t) { step = t.step || 'lire'; setRange(list[t.a].l0, list[t.b].l1); if (t.step === 'trous') makeHoles(); }
   hard = new Set(t && t.hard ? guide.miss || [] : []);
+  shownAt = now();
   resetView();
   $('gdBar').style.width = `${total ? Math.round(guide.done / total * 100) : 100}%`;
   const k = Guide.known(guide), n = list.length, D = TASKS[t ? t.k : 'lire'];
   if (t) {
     $('gdCount').textContent = `Exercice ${guide.done + 1} sur ${total}`;
     $('gdTitle').textContent = D[0];
-    $('gdText').textContent = t.k === 'sens' ? PROMPTS[(t.a + Guide.today()) % PROMPTS.length] : t.tries ? 'Nouvel essai ! ' + D[1] : D[1];
+    $('gdText').textContent = t.k === 'sens' ? PROMPTS[promptOf(t)] : t.tries ? 'Nouvel essai ! ' + D[1] : D[1];
     $('gdOk').hidden = !D[2]; $('gdOk').textContent = D[2] || '';
     $('go').hidden = !!D[2]; $('go').textContent = 'Je commence';
   } else {
     const nx = Guide.next(guide);
     $('gdCount').textContent = '';
     $('gdTitle').textContent = k === n ? 'Tu connais toute la poésie !' : 'Fini pour aujourd’hui !';
-    $('gdText').textContent = (k ? `Tu connais ${k} morceau${k > 1 ? 'x' : ''} sur ${n}. ` : '') + (nx ? `Prochain rendez-vous : ${dayText(Math.max(nx, Guide.today() + 1))}. ` : 'Reviens demain. ') + 'Attendre un peu avant de revoir aide à retenir longtemps.';
-    $('gdOk').hidden = k === n; $('gdOk').textContent = 'Encore un morceau';
+    $('gdText').textContent = (k ? `Tu connais ${k} morceau${k > 1 ? 'x' : ''} sur ${n}. ` : '') + (guide.fails >= 2 ? 'Tu as bien cherché, ça suffit pour aujourd’hui. ' : '') + (k === n && nx ? `Prochain rendez-vous : ${dayText(Math.max(nx, Guide.today() + 1))}. ` : 'Reviens demain ! ') + 'Attendre un peu avant de revoir aide à retenir longtemps.';
+    $('gdOk').hidden = k === n || guide.fails >= 2; $('gdOk').textContent = 'Encore un morceau';
     $('go').hidden = true;
   }
   $('gdOk').classList.toggle('primary', !!t); $('gdOk').classList.toggle('big', !!t); // « Encore un morceau » : possible, pas conseillé
@@ -1309,7 +1316,8 @@ function showTask() {
   $('gdDots').replaceChildren(...list.map((_, i) => el('i', (guide.parts[i].lv >= 0 ? 'ok' : '') + (t && t.k !== 'decouvre' && i >= t.a && i <= t.b ? ' cur' : ''), String(i + 1))));
   $('gdDots').setAttribute('aria-label', `${k} morceau${k > 1 ? 'x' : ''} sur ${n} appris`);
 }
-function guideStep(fn) { if (!guide || session) return; pending = null; fn(); save(); showTask(); }
+let shownAt = 0; // un second appui trop rapide tomberait sur l'exercice suivant
+function guideStep(fn) { if (!guide || session || now() - shownAt < T.tap) return; pending = null; fn(); save(); showTask(); }
 $('gdOk').addEventListener('click', () => guideStep(() => { if (guide.queue[0]) Guide.result(guide, [], [], Guide.today()); else Guide.plan(guide, Guide.today(), true); }));
 $('gdSkip').addEventListener('click', () => guideStep(() => Guide.skip(guide)));
 $('gdEnd').addEventListener('click', () => guideStep(() => { guide.queue = []; }));
@@ -1325,9 +1333,9 @@ function guideDone(st, miss) {
   const ok = Guide.result(g, helps, sizes, Guide.today());
   save();
   const b = $('bravo'), n = miss.size;
-  b.replaceChildren(el('h2', '', t.step === 'lire' ? 'Bien lu !' : ok ? (n ? 'Bravo !' : 'Bravo, sans aucune aide !') : 'Presque !'));
-  b.append(el('p', '', t.step === 'lire' ? 'On passe à la suite.' : ok ? (n ? `${n} mot${n > 1 ? 's' : ''} à surveiller.` : 'Tu peux être fier de ton travail.')
-    : t.tries ? 'Ce morceau est difficile : on le reprendra demain. C’est normal, et chercher sert déjà à apprendre.' : `${n} mots t’ont échappé. On relit le morceau, puis tu réessaies.`));
+  b.replaceChildren(el('h2', '', t.step === 'lire' ? (ok ? 'Bien lu !' : 'Il manque un bout') : ok ? (n ? 'Bravo !' : 'Bravo, sans aucune aide !') : 'Presque !'));
+  b.append(el('p', '', t.step === 'lire' ? (ok ? 'On passe à la suite.' : 'Des mots en orange n’ont pas été lus. Relis tout le morceau, doucement.') : ok ? (n ? `${n} mot${n > 1 ? 's' : ''} à surveiller.` : 'Tu peux être fier de ton travail.')
+    : t.k === 'aide' ? 'On reprendra ce morceau demain. C’est normal, et chercher sert déjà à apprendre.' : t.tries ? 'Ce morceau est difficile : on le reprendra. C’est normal, et chercher sert déjà à apprendre.' : `${n} mots t’ont échappé. On relit le morceau, puis tu réessaies.`));
   const row = el('div', 'row'), nx = el('button', 'primary big', 'Suite');
   nx.id = 'gdNext'; nx.addEventListener('click', () => { if (guide === g && !session) showTask(); });
   row.append(nx); b.append(row); b.hidden = false;
@@ -1772,14 +1780,15 @@ function finish(st, finished) {
   const miss = new Set([...st.hinted, ...st.skipped, ...st.other.keys()].map((i) => i + off));
   if (st.step === 'trous') { nextHoles([...miss]); holesUsed = true; }
   if (!finished) { $('status').textContent = ''; renderSteps(); renderPass(); if (guide) $('guide').hidden = false; $('go').hidden = false; $('go').textContent = 'Recommencer'; paintPoem(st); return; }
+  const thin = st.skipped.size > exp.length / 3; // un grand bout manque : ne compte ni pour les étoiles, ni comme su
   if (guide) {
-    if (st.whole && st.step === 'coeur') db.hist.push({ kid: st.kid, poem: st.poemId, date: new Date().toISOString(), step: 'coeur', stars, hints: st.hints, skipped: st.skipped.size, other: st.other.size, approx: st.approx.size, dur });
+    if (st.whole && !thin && st.step === 'coeur') db.hist.push({ kid: st.kid, poem: st.poemId, date: new Date().toISOString(), step: 'coeur', stars, hints: st.hints, skipped: st.skipped.size, other: st.other.size, approx: st.approx.size, dur });
     $('status').textContent = '';
     guideDone(st, miss); renderSteps(); paintPoem(st);
     return;
   }
   // un passage ne compte pas dans les étoiles de la poésie
-  if (st.whole) db.hist.push({ kid: st.kid, poem: st.poemId, date: new Date().toISOString(), step: st.step, stars, hints: st.hints, skipped: st.skipped.size, other: st.other.size, approx: st.approx.size, dur });
+  if (st.whole && !thin) db.hist.push({ kid: st.kid, poem: st.poemId, date: new Date().toISOString(), step: st.step, stars, hints: st.hints, skipped: st.skipped.size, other: st.other.size, approx: st.approx.size, dur });
   save();
   $('status').textContent = '';
   const b = $('bravo');
@@ -1789,9 +1798,10 @@ function finish(st, finished) {
   bits.push(st.hints ? `${st.hints} mot${st.hints > 1 ? 's' : ''} soufflé${st.hints > 1 ? 's' : ''}` : 'aucun mot soufflé');
   bits.push(st.skipped.size ? `${st.skipped.size} mot${st.skipped.size > 1 ? 's' : ''} sauté${st.skipped.size > 1 ? 's' : ''} (en orange)` : 'aucun mot sauté');
   if (st.other.size) bits.push(`${st.other.size} mot${st.other.size > 1 ? 's' : ''} dit${st.other.size > 1 ? 's' : ''} autrement (en orange)`);
-  b.append(starsEl(stars), h, el('p', '', bits.join(', ') + `, en ${dur} s.`));
+  if (thin) { h.textContent = 'Il manque un grand bout'; b.append(h, el('p', '', `${st.skipped.size} mots n’ont pas été dits (en orange). Recommence en allant doucement.`)); }
+  else b.append(starsEl(stars), h, el('p', '', bits.join(', ') + `, en ${dur} s.`));
   const idx = STEPS.findIndex((s) => s.key === step);
-  if (!st.whole) {
+  if (thin) { /* on recommence : pas de suite proposée */ } else if (!st.whole) {
     const row = el('div', 'row'), after = nextPassage(); row.style.justifyContent = 'center';
     if (after) { const n = el('button', 'primary', 'Passage suivant'); n.id = 'passNext'; n.addEventListener('click', () => choose(after)); row.append(n); }
     const w = el('button', after ? '' : 'primary', 'Toute la poésie'); w.addEventListener('click', () => choose(null)); row.append(w);

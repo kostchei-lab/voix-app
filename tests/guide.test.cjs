@@ -77,5 +77,18 @@ function live(nParts, { fail = () => false, days = 40, exam = null, n = 30 } = {
   check(s.parts[1].lv === 0 && s.parts[0].lv === 3, 'réussir tout de suite après avoir relu ne repousse pas le rendez-vous');
   G.plan(s, 100); check(!s.queue.length, 'rien à revoir : pas de programme inutile');
 }
+{
+  const s = G.fresh(3, 'x'); G.plan(s, 100);
+  while (s.queue.length && s.queue[0].k !== 'coeur') G.result(s, [0], [30], 100);
+  G.result(s, [9], [30], 100); G.result(s, [0], [30], 100); G.result(s, [9], [30], 100);
+  check(s.parts[0].lv === -1 && s.queue[0].k === 'aide' && !s.queue.some((q) => q.k === 'lier'), 'par cœur raté deux fois : pas compté comme appris, rien ne s’enchaîne dessus');
+  const n = s.queue.length; G.result(s, [9], [30], 100); check(s.queue.length === n - 1, 'essai plus facile raté : pas de nouveau cycle');
+  G.plan(s, 101); check(s.queue[0].k === 'lire' && s.queue[0].a === 0, 'le lendemain : ce morceau est réappris en premier');
+  const r = G.fresh(1, 'x'); r.seen = true; G.plan(r, 1); check(G.result(r, [15], [30], 1) === false && r.queue[0].k === 'lire', 'lecture avec un grand bout sauté : à relire');
+  const o = G.fresh(3, 'x'); o.parts = [{ lv: 2, due: 9, txt: 'a' }, { lv: 1, due: 5, txt: 'b' }, { lv: -1, due: null, txt: 'c' }];
+  const c1 = G.fresh(3, 'y'); ['a', 'b bis', 'c'].forEach((x, i) => { c1.parts[i].txt = x; }); G.carry(o, c1, 4);
+  const c2 = G.fresh(2, 'z'); ['b', 'd'].forEach((x, i) => { c2.parts[i].txt = x; }); G.carry(o, c2, 4);
+  check(c1.parts.map((p) => p.lv).join() === '2,1,-1' && c2.parts.map((p) => p.lv).join() === '1,-1', 'faute corrigée par le parent : niveaux gardés');
+}
 if (bad) { console.log(`${bad} échec(s)`); process.exit(1); }
 console.log('Tout est bon.');

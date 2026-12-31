@@ -24,6 +24,7 @@ const plain = (t) => t.replace(/[«»:;!?.,…\n]/g, ' ').replace(/\s+/g, ' ').t
     const ctx = await b.newContext({ viewport: { width: w, height: h }, colorScheme: scheme }), page = await ctx.newPage(), errors = [], outside = [];
     page.setDefaultTimeout(9000);
     await page.addInitScript(FAKE);
+    await page.addInitScript(() => { window.__TIMING.tap = 0; });
     await page.addInitScript((d) => { window.__DAY = +(sessionStorage.getItem('jour') || d); }, day);
     page.on('pageerror', (e) => errors.push(e.message));
     page.on('dialog', (d) => { const m = /(\d+) × (\d+)/.exec(d.message()); d.accept(m ? String(m[1] * m[2]) : undefined); });
@@ -105,6 +106,10 @@ const plain = (t) => t.replace(/[«»:;!?.,…\n]/g, ' ').replace(/\s+/g, ' ').t
     check((await t.n('.poem .l.off')) <= 2 && (await t.n('.poem .w.mask')) === (await page.evaluate(() => exp.length)), `${tag} même passage par cœur : seul le vers d’avant sert d’amorce`);
     await t.recite(); await page.click('#passAll');
     check((await page.evaluate(() => exp.length === allExp.length)) && (await t.n('.poem .off')) === 0, `${tag} retour à toute la poésie`);
+    await t.recite((x) => x.split(' ').filter((_, i) => i < 12 || (i >= 27 && i < 40) || i >= 55).join(' '));
+    check((await stars()) === 0 && (await t.txt('#bravo')).includes('Il manque un grand bout'), `${tag} plus d’un tiers sauté : pas d’étoile`);
+    await page.click('#passPart'); check((await page.$$eval('.poem .pick', (l) => Math.max(...l.map((x) => x.querySelectorAll('.w').length)))) === 1, `${tag} choisir un passage par cœur : un seul mot par vers montré`);
+    await page.click('#passAll');
     await t.recite(); check((await stars()) === 1, `${tag} poésie entière : les étoiles comptent`);
     await t.end(tag);
   };
@@ -119,11 +124,17 @@ const plain = (t) => t.replace(/[«»:;!?.,…\n]/g, ' ').replace(/\s+/g, ' ').t
       if (await page.$eval('#gdOk', (n) => !n.hidden)) { await page.click('#gdOk'); return; }
       await t.recite(change); await page.click('#gdNext');
     };
-    await one(); await one(); await one();
+    await one();
+    // lecture avec un grand bout sauté
+    await t.recite((x) => { const m = x.split(' '); return [...m.slice(0, 6), ...m.slice(-6)].join(' '); });
+    check((await t.txt('#bravo')).includes('Il manque un bout'), `${tag} la moitié du morceau pas lue : refusé`); await page.click('#gdNext');
+    await one();
+    check((await title()) === 'Raconte' && ((await t.n('.poem .w')) === 0) === (await page.evaluate(() => promptOf(guide.queue[0]) < 2)), `${tag} « Raconte » : texte caché quand il faut s’en souvenir`);
+    await one();
     check((await title()) === 'Avec des trous' && (await t.n('.poem .w')) === (await page.evaluate(() => exp.length)), `${tag} morceau seul à l’écran`);
     await page.reload();
     await page.evaluate(() => { if (!document.querySelector('#who').hidden) document.querySelector('#kids .kid-card').click(); }); await page.click('.poem-card:nth-child(2)');
-    check((await title()) === 'Avec des trous' && (await t.txt('#gdCount')) === 'Exercice 4 sur 12', `${tag} page rechargée : reprend au même exercice`);
+    check((await title()) === 'Avec des trous' && (await t.txt('#gdCount')) === 'Exercice 5 sur 13', `${tag} page rechargée : reprend au même exercice`);
     await one(); await one(); await one(); await one();
     check((await title()) === 'La première lettre' && (await t.n('.poem .rest')) > 15, `${tag} première lettre seule visible`);
     await page.screenshot({ path: `${shots}/guide-lettres-${w}.png`, fullPage: true });
@@ -158,14 +169,18 @@ const plain = (t) => t.replace(/[«»:;!?.,…\n]/g, ' ').replace(/\s+/g, ' ').t
     await page.click('#step-guide');
     await page.fill('#gdDate', new Date(20002 * 864e5).toISOString().slice(0, 10)); await page.dispatchEvent('#gdDate', 'change');
     check((await page.evaluate(() => guide.queue.filter((q) => q.k === 'coeur').length)) === 3, `${tag} récitation dans deux jours : les 3 morceaux au programme du jour`);
-    await page.click('#gdSkip'); check((await t.txt('#gdTitle')) === 'Lis à voix haute', `${tag} « Passer cet exercice »`);
+    await page.evaluate(() => { T.tap = 600; }); await page.waitForTimeout(650);
+    await page.dblclick('#gdSkip'); check((await t.txt('#gdTitle')) === 'Lis à voix haute', `${tag} « Passer cet exercice », double appui : un seul exercice passé`);
+    await page.evaluate(() => { T.tap = 0; });
     await t.start(); check((await page.$eval('#guide', (n) => n.hidden)), `${tag} consigne rangée pendant la lecture`);
     await page.click('#stop'); check((await t.txt('#gdTitle')) === 'Lis à voix haute' && (await page.$eval('#guide', (n) => !n.hidden)), `${tag} « J’arrête » : même exercice`);
     for (let i = 0; i < 6; i++) await page.click('#gdSkip');
     await page.click('#gdEnd'); check((await t.txt('#gdTitle')).includes('Fini'), `${tag} « C’est assez pour aujourd’hui »`);
     await page.evaluate(() => { db.poems[1].text = db.poems[1].text.split('\n\n').slice(0, 2).join('\n\n'); save(); openPoem('p1'); });
     check((await page.$eval('#guide', (n) => n.hidden)), `${tag} texte corrigé : pas de vieux programme`);
-    await page.click('#step-guide'); check((await t.n('#gdDots i')) === 2 && (await t.txt('#gdTitle')) === 'Découvre la poésie', `${tag} texte corrigé : nouveau programme`);
+    await page.click('#step-guide'); check((await t.n('#gdDots i')) === 2 && /Découvre|Lis à voix haute/.test(await t.txt('#gdTitle')), `${tag} texte corrigé : nouveau programme`);
+    await page.evaluate(() => { guide.parts[0].lv = 2; guide.parts[0].due = 20003; db.poems[1].text = db.poems[1].text.replace('vieux voisin', 'grand vieux voisin'); save(); openPoem('p1'); openGuide(); });
+    check((await page.evaluate(() => guide.parts.map((p) => p.lv).join())) === '2,-1', `${tag} mot ajouté par le parent : morceau appris gardé`);
     await page.click('#rdBack'); await page.click('#libParents'); await page.click('#poemAdmin .kid-row:nth-child(2) button:last-child');
     check((await page.evaluate(() => Object.keys(db.guide).length + Object.keys(db.holes).length)) === 0, `${tag} poésie supprimée : son programme aussi`);
     await t.end(tag);
